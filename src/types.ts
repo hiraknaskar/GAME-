@@ -1,3 +1,13 @@
+export interface DaySummary {
+  day: number;
+  income: number;
+  expense: number;
+  emiPaid: number;
+  landValueChange: number;
+  eventMsg: string | null;
+  netProfit: number;
+}
+
 export interface GameState {
   cash: number;
   debt: number;
@@ -5,6 +15,7 @@ export interface GameState {
   maxEnergy: number;
   reputation: number;
   day: number;
+  daySummary: DaySummary | null;
   
   ownedBusinesses: Record<string, number>; // businessId -> level
   ownedLands: { id: string; landId: string; purchasePrice: number; currentValue: number }[];

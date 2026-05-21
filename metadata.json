@@ -1,6 +1,6 @@
 {
-  "name": "Remix: Untitled",
-  "description": "",
+  "name": "Gaon Se Crorepati",
+  "description": "An engaging idle/business simulation game where you start from a rural village and work your way up to become a millionaire.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

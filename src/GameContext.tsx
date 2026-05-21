@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { GameState, Job, Business, Land, BankLoan, Asset } from './types';
+import { GameState, Job, Business, Land, BankLoan, Asset, DaySummary } from './types';
 import { BUSINESSES, LANDS, ASSETS } from './data';
 
 const INITIAL_STATE: GameState = {
@@ -14,6 +14,7 @@ const INITIAL_STATE: GameState = {
   activeLoans: [],
   ownedVehicles: [],
   ownedHouses: [],
+  daySummary: null,
   logs: ['Welcome to Gaon Se Crorepati. Start your journey!'],
   activeEventMsg: null,
 };
@@ -28,6 +29,7 @@ type GameContextType = {
   takeLoan: (loan: BankLoan, amount: number) => void;
   buyAsset: (asset: Asset) => void;
   nextDay: () => void;
+  closeDaySummary: () => void;
   getNetWorth: () => number;
   getRank: () => string;
   getDailyIncome: () => number;
@@ -293,13 +295,23 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         newDebt += busExp; // add to debt if unable to pay
       }
 
-      // Update lands
+      // Update lands and calculate value change
+      let currentLandValue = 0;
+      prev.ownedLands.forEach(l => currentLandValue += l.currentValue);
+      let newLandValue = 0;
+
       const updatedLands = prev.ownedLands.map(l => {
         const ref = LANDS.find(x => x.id === l.landId);
-        if(!ref) return l;
+        if(!ref) {
+          newLandValue += l.currentValue;
+          return l;
+        }
         const change = 1 + (Math.random() * ref.growthRate * 2 - (ref.growthRate/1.5));
-        return { ...l, currentValue: l.currentValue * change };
+        const val = l.currentValue * change;
+        newLandValue += val;
+        return { ...l, currentValue: val };
       });
+      const landValueChange = newLandValue - currentLandValue;
 
       // Random Event
       let eventMsg = null;
@@ -321,6 +333,18 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (newDebt < 0) newDebt = 0;
 
+      const netProfit = income - rawExp - emiPaid + (eventMsg ? (newCash - (prev.cash + income - rawExp - emiPaid)) : 0);
+      
+      const daySummary: DaySummary = {
+        day: prev.day,
+        income,
+        expense: rawExp,
+        emiPaid,
+        landValueChange,
+        eventMsg,
+        netProfit
+      };
+
       return {
         ...prev,
         day: prev.day + 1,
@@ -331,16 +355,21 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activeLoans: loans,
         ownedLands: updatedLands,
         activeEventMsg: eventMsg,
-        logs: [`Day ${prev.day + 1} started. Earned ₹${income}, Spent ₹${rawExp}.`, ...prev.logs]
+        daySummary,
+        logs: [`Day ${prev.day} ended. Earned ₹${income}, Spent ₹${rawExp}.`, ...prev.logs]
       };
     });
+  };
+
+  const closeDaySummary = () => {
+    setState(prev => ({ ...prev, daySummary: null }));
   };
 
   const resetGame = () => setState(INITIAL_STATE);
 
   return (
     <GameContext.Provider value={{
-      state, doWork, buyBusiness, upgradeBusiness, buyLand, sellLand, takeLoan, buyAsset, nextDay,
+      state, doWork, buyBusiness, upgradeBusiness, buyLand, sellLand, takeLoan, buyAsset, nextDay, closeDaySummary,
       getNetWorth, getRank, getDailyIncome, getDailyExpense, resetGame
     }}>
       {children}

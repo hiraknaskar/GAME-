@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { GameState, Job, Business, Land, BankLoan, Asset, DaySummary, ActiveLoan, EducationCourse, LandUpgrade, Opportunity, InventoryItem, ActiveOpportunity, ActiveLandUpgrade, BusinessState, HiredWorker } from './types';
+import { GameState, Job, Business, Land, BankLoan, Asset, DaySummary, ActiveLoan, EducationCourse, LandUpgrade, Opportunity, InventoryItem, ActiveOpportunity, ActiveLandUpgrade, BusinessState, HiredWorker, TradingHolding, TradingSIP, TradingTransaction } from './types';
 import { BUSINESSES, LANDS, ASSETS, LOANS, EDUCATION_COURSES, LAND_UPGRADES, OPPORTUNITIES, RANKS, LEASE_PROPERTIES, HOME_LEVELS, HOME_INTERIORS } from './data';
 import { WORKER_TEMPLATES, getRandomIndianName } from './data/workers';
+import { MARKET_ASSETS, MARKET_EVENTS, MarketAsset } from './data/marketAssets';
 import i18n from './i18n';
 
 const INITIAL_STATE: GameState = {
@@ -52,7 +53,15 @@ const INITIAL_STATE: GameState = {
   leasedProperties: [],
   activeLandUpgrades: [],
   workers: [],
-  selectedLanguage: 'en'
+  selectedLanguage: 'en',
+
+  // Trading and Investment System
+  marketAssets: MARKET_ASSETS,
+  tradingHoldings: [],
+  tradingTransactions: [],
+  tradingSIPs: [],
+  watchlist: [],
+  activeMarketEvent: null
 };
 
 type GameContextType = {
@@ -67,6 +76,7 @@ type GameContextType = {
   repayLoanEarly: (loanId: string) => void;
   repayDebt: (amount: number) => void;
   buyAsset: (asset: Asset) => void;
+  sellAsset: (assetId: string) => void;
   nextDay: (isManual?: boolean) => void;
   closeDaySummary: () => void;
   closeOfflineSummary: () => void;
@@ -77,6 +87,7 @@ type GameContextType = {
   resetGame: () => void;
   startEducation: (course: EducationCourse) => void;
   startLandUpgrade: (ownedLandId: string, upgrade: LandUpgrade) => void;
+  leaseLand: (ownedLandId: string, isLeasing: boolean) => void;
   investOpportunity: (opportunity: Opportunity, amount: number) => void;
   sellInventoryItem: (itemId: string, quantity: number) => void;
   sellAllInventory: () => void;
@@ -88,6 +99,12 @@ type GameContextType = {
   trainWorker: (workerId: string) => void;
   fireWorker: (workerId: string) => void;
   changeLanguage: (lang: 'en' | 'hi' | 'bn') => void;
+  // Trading and Investment Actions
+  buyTradingAsset: (assetId: string, amountInINR: number) => void;
+  sellTradingAsset: (assetId: string, amountUnits: number) => void;
+  toggleWatchlist: (assetId: string) => void;
+  setupSIP: (assetId: string, amountInINR: number, frequency: 'weekly' | 'monthly') => void;
+  cancelSIP: (sipId: string) => void;
 };
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
@@ -409,8 +426,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 if (a && a.bonusType === 'rent_income') dailyIn += a.bonusValue;
               });
 
-              // Upgraded land passives
+              // Upgraded land passives & leased out land income
               (parsed.ownedLands || []).forEach((ln: any) => {
+                if (ln.isLeasedOut && ln.leaseIncomePerDay) {
+                  dailyIn += ln.leaseIncomePerDay;
+                }
                 if (ln.upgrades) {
                   ln.upgrades.forEach((upId: string) => {
                     const up = LAND_UPGRADES.find(x => x.id === upId);
@@ -866,24 +886,101 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
     
-    setState(prev => ({
-      ...prev,
-      cash: prev.cash - land.basePrice,
-      ownedLands: [...prev.ownedLands, { id: generateId(), landId: land.id, purchasePrice: land.basePrice, currentValue: land.basePrice, upgrades: [] }],
-      logs: [`Purchased "${land.name}" plot in village borders for ₹${land.basePrice}.`, ...prev.logs]
-    }));
+    setState(prev => {
+      const updated = {
+        ...prev,
+        cash: prev.cash - land.basePrice,
+        ownedLands: [...prev.ownedLands, { id: generateId(), landId: land.id, purchasePrice: land.basePrice, currentValue: land.basePrice, upgrades: [], isLeasedOut: false, leaseIncomePerDay: 0 }],
+        logs: [`Purchased "${land.name}" plot in village borders for ₹${land.basePrice}.`, ...prev.logs]
+      };
+      localStorage.setItem('gaon_se_crorepati_save', JSON.stringify(updated));
+      return updated;
+    });
   };
 
   const sellLand = (ownedLandId: string) => {
     const land = state.ownedLands.find(l => l.id === ownedLandId);
     if (!land) return;
 
-    setState(prev => ({
-      ...prev,
-      cash: prev.cash + land.currentValue,
-      ownedLands: prev.ownedLands.filter(l => l.id !== ownedLandId),
-      logs: [`Sold landed property for ₹${Math.floor(land.currentValue)}.`, ...prev.logs]
-    }));
+    // Check active construction
+    const hasConstruction = state.activeLandUpgrades?.some(act => act.ownedLandId === ownedLandId);
+    if (hasConstruction) {
+      addLog(`Cannot sell: this land has active construction in progress.`);
+      return;
+    }
+
+    // Check leased out
+    if (land.isLeasedOut) {
+      addLog(`Cannot sell: this land is currently leased out. Cancel the lease first.`);
+      return;
+    }
+
+    // Check used by active business
+    const sameTypeLands = state.ownedLands.filter(l => l.landId === land.landId);
+    const activeBusinessesRequiringType = BUSINESSES.filter(b => b.requiredLandType === land.landId && state.ownedBusinessesV2[b.id] !== undefined);
+    
+    if (sameTypeLands.length <= activeBusinessesRequiringType.length) {
+      const bName = activeBusinessesRequiringType[0]?.name || "active enterprise";
+      addLog(`Cannot sell: this land is being used by your ${bName}.`);
+      return;
+    }
+
+    const landDef = LANDS.find(x => x.id === land.landId);
+
+    setState(prev => {
+      const updated = {
+        ...prev,
+        cash: prev.cash + land.currentValue,
+        ownedLands: prev.ownedLands.filter(l => l.id !== ownedLandId),
+        logs: [`Sold "${landDef?.name || 'Property'}" for ₹${Math.floor(land.currentValue)}. (Profit/Loss: ₹${Math.floor(land.currentValue - land.purchasePrice)}).`, ...prev.logs]
+      };
+      localStorage.setItem('gaon_se_crorepati_save', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const leaseLand = (ownedLandId: string, isLeasing: boolean) => {
+    setState(prev => {
+      const landObj = prev.ownedLands.find(l => l.id === ownedLandId);
+      if (!landObj) return prev;
+
+      let leaseIncome = 150;
+      if (landObj.landId === 'l_farm') leaseIncome = 400;
+      else if (landObj.landId === 'l_road') leaseIncome = 1000;
+      else if (landObj.landId === 'l_pond') leaseIncome = 250;
+      else if (landObj.landId === 'l_town_plot') leaseIncome = 1800;
+      else if (landObj.landId === 'l_highway_plot') leaseIncome = 3000;
+
+      // Upgrades on land boost lease yield by +20% each!
+      const currentUpgrades = landObj.upgrades || [];
+      if (currentUpgrades.length > 0) {
+        leaseIncome = Math.floor(leaseIncome * (1 + currentUpgrades.length * 0.2));
+      }
+
+      const updatedLands = prev.ownedLands.map(l => {
+        if (l.id === ownedLandId) {
+          return {
+            ...l,
+            isLeasedOut: isLeasing,
+            leaseIncomePerDay: isLeasing ? leaseIncome : 0
+          };
+        }
+        return l;
+      });
+
+      const landDef = LANDS.find(x => x.id === landObj.landId);
+      const msg = isLeasing 
+        ? `Leased out "${landDef?.name || 'Plot'}" to retail tenant! Earn ₹${leaseIncome}/day in passive rental yields.`
+        : `Cancelled lease on "${landDef?.name || 'Plot'}". Outpost is once again vacant.`;
+
+      const updated = {
+        ...prev,
+        ownedLands: updatedLands,
+        logs: [msg, ...prev.logs]
+      };
+      localStorage.setItem('gaon_se_crorepati_save', JSON.stringify(updated));
+      return updated;
+    });
   };
 
   const takeLoan = (loan: BankLoan, amount: number) => {
@@ -1048,6 +1145,85 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ownedSecurity: security,
         logs: [logMsg, ...prev.logs]
       };
+    });
+  };
+
+  const sellAsset = (assetId: string) => {
+    const a = ASSETS.find(x => x.id === assetId);
+    if (!a) return;
+
+    // Use specific asset's resale value percent or fallback to 60%
+    const resalePercent = a.resaleValuePercent !== undefined ? a.resaleValuePercent : 0.6;
+    const returns = Math.floor(a.cost * resalePercent);
+
+    setState(prev => {
+      let vehicles = [...prev.ownedVehicles];
+      let houses = [...prev.ownedHouses];
+      let lifestyle = [...prev.ownedLifestyle];
+      let tools = [...prev.ownedBusinessTools];
+      let investments = [...prev.ownedInvestments];
+      let trucks = [...prev.ownedTrucks || []];
+      let farming = [...prev.ownedFarming || []];
+      let aircraft = [...prev.ownedAircraft || []];
+      let boats = [...prev.ownedBoats || []];
+      let islands = [...prev.ownedIslands || []];
+      let security = [...prev.ownedSecurity || []];
+
+      if (a.category === 'vehicle') {
+        const idx = vehicles.indexOf(assetId);
+        if (idx !== -1) vehicles.splice(idx, 1);
+      } else if (a.category === 'house') {
+        const idx = houses.indexOf(assetId);
+        if (idx !== -1) houses.splice(idx, 1);
+      } else if (a.category === 'lifestyle') {
+        const idx = lifestyle.indexOf(assetId);
+        if (idx !== -1) lifestyle.splice(idx, 1);
+      } else if (a.category === 'business_tool') {
+        const idx = tools.indexOf(assetId);
+        if (idx !== -1) tools.splice(idx, 1);
+      } else if (a.category === 'investment') {
+        const idx = investments.indexOf(assetId);
+        if (idx !== -1) investments.splice(idx, 1);
+      } else if (a.category === 'truck') {
+        const idx = trucks.indexOf(assetId);
+        if (idx !== -1) trucks.splice(idx, 1);
+      } else if (a.category === 'farming') {
+        const idx = farming.indexOf(assetId);
+        if (idx !== -1) farming.splice(idx, 1);
+      } else if (a.category === 'aircraft') {
+        const idx = aircraft.indexOf(assetId);
+        if (idx !== -1) aircraft.splice(idx, 1);
+      } else if (a.category === 'boat') {
+        const idx = boats.indexOf(assetId);
+        if (idx !== -1) boats.splice(idx, 1);
+      } else if (a.category === 'island') {
+        const idx = islands.indexOf(assetId);
+        if (idx !== -1) islands.splice(idx, 1);
+      } else if (a.category === 'security') {
+        const idx = security.indexOf(assetId);
+        if (idx !== -1) security.splice(idx, 1);
+      }
+
+      const logMsg = `Liquidated Asset: Sold "${a.name}" for ₹${returns}. (Resold at ${Math.round(resalePercent * 100)}% valuation)`;
+
+      const updated = {
+        ...prev,
+        cash: prev.cash + returns,
+        ownedVehicles: vehicles,
+        ownedHouses: houses,
+        ownedLifestyle: lifestyle,
+        ownedBusinessTools: tools,
+        ownedInvestments: investments,
+        ownedTrucks: trucks,
+        ownedFarming: farming,
+        ownedAircraft: aircraft,
+        ownedBoats: boats,
+        ownedIslands: islands,
+        ownedSecurity: security,
+        logs: [logMsg, ...prev.logs].slice(0, 50)
+      };
+      localStorage.setItem('gaon_se_crorepati_save', JSON.stringify(updated));
+      return updated;
     });
   };
 
@@ -1290,8 +1466,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     });
 
-    // Upgraded land passives
+    // Upgraded land passives & leased out land income
     state.ownedLands.forEach(l => {
+      if (l.isLeasedOut && l.leaseIncomePerDay) {
+        income += l.leaseIncomePerDay;
+      }
       if (l.upgrades) {
         l.upgrades.forEach(upId => {
           const up = LAND_UPGRADES.find(x => x.id === upId);
@@ -1816,7 +1995,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (newDebt < 0) newDebt = 0;
 
-      const netProfit = actualIncome - rawExp - emiPaid;
+      const netProfit = actualIncome - rawExp;
       
       const oldNetWorth = calculateNetWorthForState(
         prev.cash,

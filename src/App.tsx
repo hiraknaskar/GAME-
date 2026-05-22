@@ -21,7 +21,7 @@ import { DaySummary } from './types';
 const GameMain = () => {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [hideEvent, setHideEvent] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
+  const [isPaused, setIsPaused] = useState(true);
   const [isVisible, setIsVisible] = useState(true);
   const [gameSpeed, setGameSpeed] = useState(1);
 
@@ -88,7 +88,14 @@ const GameMain = () => {
       return;
     }
 
-    const dayDuration = 10000 / gameSpeed;
+    const getDayDuration = () => {
+      if (gameSpeed === 1) return 15000;
+      if (gameSpeed === 2) return 8000;
+      if (gameSpeed === 5) return 3000;
+      return 15000;
+    };
+
+    const dayDuration = getDayDuration();
 
     dayTimerRef.current = setInterval(() => {
       // Prevent day advancement if showDayModal (activeDaySummary) is open

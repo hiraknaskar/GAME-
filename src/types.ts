@@ -63,6 +63,8 @@ export interface OwnedLand {
   purchasePrice: number;
   currentValue: number;
   upgrades?: string[];
+  isLeasedOut?: boolean;
+  leaseIncomePerDay?: number;
 }
 
 export interface GameState {
@@ -115,6 +117,14 @@ export interface GameState {
   activeLandUpgrades: ActiveLandUpgrade[];
   workers: HiredWorker[];
   selectedLanguage: 'en' | 'hi' | 'bn';
+
+  // Trading and Investment System
+  marketAssets?: any[]; // We will cast to MarketAsset if needed, or import/declare it
+  tradingHoldings?: any[];
+  tradingTransactions?: any[];
+  tradingSIPs?: any[];
+  watchlist?: string[];
+  activeMarketEvent?: { eventId: string; daysRemaining: number } | null;
 }
 
 export interface Job {
@@ -226,6 +236,7 @@ export interface Asset {
   imageKey?: string;
   icon: string;
   description: string;
+  resaleValuePercent?: number;
 }
 
 export interface HomeLevel {
@@ -335,4 +346,33 @@ export interface HiredWorker {
   risk: number;
   icon: string;
 }
+
+export interface TradingHolding {
+  assetId: string;
+  units: number;
+  averageBuyPrice: number;
+}
+
+export interface TradingTransaction {
+  id: string;
+  assetId: string;
+  type: 'buy' | 'sell';
+  amount: number;
+  units: number;
+  pricePerUnit: number;
+  day: number;
+  fee: number;
+  timestamp: number;
+}
+
+export interface TradingSIP {
+  id: string;
+  assetId: string;
+  amount: number;
+  frequency: 'weekly' | 'monthly';
+  nextDueDay: number;
+  isActive: boolean;
+  totalInvested: number;
+}
+
 

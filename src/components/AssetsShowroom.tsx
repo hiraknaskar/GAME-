@@ -20,7 +20,7 @@ type AssetCategory =
   | 'security';
 
 export const AssetsShowroom = () => {
-  const { state, buyAsset, buyHomeLevel, buyHomeInteriorUpgrade, getNetWorth } = useGame();
+  const { state, buyAsset, buyHomeLevel, buyHomeInteriorUpgrade, getNetWorth, sellAsset } = useGame();
   const [activeTab, setActiveTab] = useState<AssetCategory>('vehicle');
 
   const netWorth = getNetWorth();
@@ -410,11 +410,31 @@ export const AssetsShowroom = () => {
                     )}
                   </div>
 
-                  {!isOwned && (
+                  {isOwned ? (
+                    <div className="flex justify-between items-center bg-stone-50 border border-stone-200 p-3 rounded-xl">
+                      <div>
+                        <span className="text-[9px] font-bold text-stone-400 uppercase tracking-wider block mb-0.5">Liquid Resale Value</span>
+                        <span className="font-bold text-[#C2410C] font-mono text-sm">
+                          {formatCurrency(Math.floor(asset.cost * (asset.resaleValuePercent || 0.6)))}
+                        </span>
+                        <span className="text-[8px] text-stone-400 block font-medium">({Math.round((asset.resaleValuePercent || 0.6) * 100)}% valuation)</span>
+                      </div>
+                      <button
+                        onClick={() => {
+                          if (confirm(`Do you wish to liquidate and sell your "${asset.name}" for ${formatCurrency(Math.floor(asset.cost * (asset.resaleValuePercent || 0.6)))}?`)) {
+                            sellAsset(asset.id);
+                          }
+                        }}
+                        className="bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-4 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                      >
+                        Liquidate (Sell)
+                      </button>
+                    </div>
+                  ) : (
                     <button
                       onClick={() => buyAsset(asset)}
                       disabled={!canAfford || !isPurchasable}
-                      className={`w-full font-bold py-3 rounded-xl transition-all flex justify-center items-center gap-2 text-sm shadow-sm
+                      className={`w-full font-bold py-3 rounded-xl transition-all flex justify-center items-center gap-2 text-sm shadow-sm cursor-pointer
                         ${canAfford && isPurchasable
                           ? 'bg-stone-800 text-white hover:bg-stone-900 active:scale-95' 
                           : 'bg-stone-100 text-stone-400 border border-stone-200 cursor-not-allowed'}`}

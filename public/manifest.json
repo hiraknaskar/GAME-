@@ -1,0 +1,16 @@
+{
+  "name": "Gaon Se Crorepati",
+  "short_name": "Crorepati",
+  "description": "An Indian business simulation game.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#FAF9F6",
+  "theme_color": "#C2410C",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml"
+    }
+  ]
+}

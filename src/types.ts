@@ -1,3 +1,9 @@
+export interface OfflineSummary {
+  daysPassed: number;
+  incomeEarned: number;
+  expenseIncurred: number;
+}
+
 export interface DaySummary {
   day: number;
   income: number;
@@ -6,6 +12,19 @@ export interface DaySummary {
   landValueChange: number;
   eventMsg: string | null;
   netProfit: number;
+  cash: number;
+  netWorth: number;
+  isMissedEMI: boolean;
+  emiMissed?: boolean;
+  rankChanged: boolean;
+  rankUpgraded?: boolean;
+  newRank: string;
+  isManualTrigger?: boolean;
+  showLargeModal: boolean;
+  eventSeverity?: "minor" | "medium" | "major" | null;
+  landValuePercentChange?: number;
+  netWorthMilestone?: boolean;
+  hasMajorEvent?: boolean;
 }
 
 export interface GameState {
@@ -16,6 +35,9 @@ export interface GameState {
   reputation: number;
   day: number;
   daySummary: DaySummary | null;
+  dayReports: DaySummary[];
+  offlineSummary: OfflineSummary | null;
+  lastSaveTime: number;
   
   ownedBusinesses: Record<string, number>; // businessId -> level
   ownedLands: { id: string; landId: string; purchasePrice: number; currentValue: number }[];

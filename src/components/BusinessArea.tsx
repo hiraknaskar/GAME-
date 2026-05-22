@@ -75,6 +75,12 @@ export const BusinessArea = () => {
                   <span className="text-[9px] font-bold uppercase text-stone-500 mb-0.5">Daily Expense</span>
                   <span className="font-bold text-red-600 font-mono text-sm">-{formatCurrency(currentExpense)}</span>
                 </div>
+                {isOwned && (
+                  <div className="col-span-2 bg-stone-50 border border-stone-100 p-2 rounded-xl flex justify-between items-center px-4">
+                    <span className="text-[10px] font-bold uppercase text-stone-500">Staff Count</span>
+                    <span className="font-bold text-stone-700 text-sm">{currentLevel * 3 + 2} Employees</span>
+                  </div>
+                )}
               </div>
 
               {!isOwned ? (

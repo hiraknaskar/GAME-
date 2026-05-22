@@ -7,7 +7,7 @@ export const AssetsShowroom = () => {
   const { state, buyAsset } = useGame();
   const [filter, setFilter] = useState<'vehicle' | 'house'>('vehicle');
 
-  const filteredAssets = ASSETS.filter(a => a.type === filter);
+  const filteredAssets = ASSETS.filter(a => a.category === filter);
 
   return (
     <div className="flex flex-col gap-4 pb-24">

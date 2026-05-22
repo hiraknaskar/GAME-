@@ -11,7 +11,9 @@ import { BusinessArea } from './components/BusinessArea';
 import { LandMarket } from './components/LandMarket';
 import { Bank } from './components/Bank';
 import { AssetsShowroom } from './components/AssetsShowroom';
-import { LayoutDashboard, Briefcase, Store, Map, Landmark, CarFront, BellRing, Play, Pause, FastForward, SkipForward, X, TrendingUp, TrendingDown, Clock } from 'lucide-react';
+import { Education } from './components/Education';
+import { Opportunities } from './components/Opportunities';
+import { LayoutDashboard, Briefcase, Store, Map, Landmark, CarFront, BellRing, Play, Pause, FastForward, SkipForward, X, TrendingUp, TrendingDown, Clock, BookOpen, Sparkles } from 'lucide-react';
 import { DaySummary } from './types';
 
 const GameMain = () => {
@@ -102,12 +104,14 @@ const GameMain = () => {
   }, [isPaused, isVisible, isAnyModalOpen, gameSpeed, nextDay, activeDaySummary]);
 
   const tabs = [
-    { id: 'dashboard', label: 'Dash', icon: <LayoutDashboard size={20} /> },
-    { id: 'work', label: 'Work', icon: <Briefcase size={20} /> },
-    { id: 'business', label: 'Biz', icon: <Store size={20} /> },
-    { id: 'land', label: 'Land', icon: <Map size={20} /> },
-    { id: 'bank', label: 'Bank', icon: <Landmark size={20} /> },
-    { id: 'assets', label: 'Assets', icon: <CarFront size={20} /> },
+    { id: 'dashboard', label: 'Dash', icon: <LayoutDashboard size={18} /> },
+    { id: 'work', label: 'Work', icon: <Briefcase size={18} /> },
+    { id: 'business', label: 'Biz', icon: <Store size={18} /> },
+    { id: 'land', label: 'Land', icon: <Map size={18} /> },
+    { id: 'bank', label: 'Bank', icon: <Landmark size={18} /> },
+    { id: 'assets', label: 'Assets', icon: <CarFront size={18} /> },
+    { id: 'education', label: 'Edu', icon: <BookOpen size={18} /> },
+    { id: 'opportunities', label: 'Opps', icon: <Sparkles size={18} /> },
   ];
 
   return (
@@ -158,6 +162,8 @@ const GameMain = () => {
         {activeTab === 'land' && <LandMarket />}
         {activeTab === 'bank' && <Bank />}
         {activeTab === 'assets' && <AssetsShowroom />}
+        {activeTab === 'education' && <Education />}
+        {activeTab === 'opportunities' && <Opportunities />}
       </div>
 
       {state.activeEventMsg && !hideEvent && (
@@ -472,18 +478,18 @@ const GameMain = () => {
         </div>
       )}
 
-      <div className="bg-white border-t border-stone-200 fixed bottom-0 w-full max-w-md z-20 pb-safe">
-        <div className="flex justify-around items-center p-2">
+      <div className="bg-white border-t border-stone-200 fixed bottom-0 w-full max-w-md z-20 pb-safe shrink-0">
+        <div className="flex justify-between items-center p-1.5 overflow-x-auto space-x-1 hide-scrollbar">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex flex-col items-center justify-center w-14 h-14 rounded-xl transition-all ${
-                activeTab === tab.id ? 'text-orange-600 scale-110' : 'text-stone-400 hover:text-stone-600'
+              className={`flex flex-col items-center justify-center shrink-0 w-11 h-12 rounded-xl transition-all ${
+                activeTab === tab.id ? 'text-orange-600 scale-105 bg-stone-50 font-bold' : 'text-stone-400 hover:text-stone-600'
               }`}
             >
-              <div className="mb-1">{tab.icon}</div>
-              <span className="text-[9px] font-bold uppercase">{tab.label}</span>
+              <div className="mb-0.5">{tab.icon}</div>
+              <span className="text-[8px] font-bold uppercase tracking-wider">{tab.label}</span>
             </button>
           ))}
         </div>

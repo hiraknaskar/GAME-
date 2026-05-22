@@ -1,85 +1,163 @@
 import React from 'react';
 import { useGame } from '../GameContext';
 import { formatCurrency } from '../data';
-import { Activity, Wallet, TrendingUp, Star, Calendar, Battery, Target } from 'lucide-react';
+import { Wallet, Star, Calendar, Battery, ShieldAlert, Award, Grid, ArrowRight, Flame } from 'lucide-react';
 
 export const Dashboard = () => {
-  const { state, getNetWorth, getRank, getDailyIncome, getDailyExpense, nextDay } = useGame();
+  const { state, getNetWorth, getRank, getDailyIncome, getDailyExpense, nextDay, getSynergies, sellAllInventory } = useGame();
 
   const netWorth = getNetWorth();
   const rank = getRank();
   const income = getDailyIncome();
   const expense = getDailyExpense();
+  
+  // Calculate Age and Life Stage
+  const currentAge = 18 + Math.floor((state.day - 1) / 30);
+  const getLifeStage = (age: number) => {
+    if (age <= 21) return 'Student / Daily Worker';
+    if (age <= 30) return 'Career Builder';
+    if (age <= 45) return 'Business Growth';
+    return 'Investor / Tycoon';
+  };
+
+  const activeSynergies = getSynergies().filter(s => s.active);
+  const hasInventory = state.inventory && state.inventory.some(i => i.quantity > 0);
 
   return (
     <div className="flex flex-col gap-4 pb-24">
-      <div className="bg-white border border-orange-100 px-4 py-3 rounded-2xl flex justify-between items-center shadow-sm">
-         <span className="text-orange-700 font-bold uppercase tracking-wider text-xs">Current Rank</span>
-         <div className="bg-orange-100 text-orange-700 px-3 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border border-orange-200">
-           {rank}
-         </div>
+      {/* Age & Rank Header card */}
+      <div className="bg-gradient-to-br from-[#1E293B] to-[#0F172A] p-4 rounded-2xl text-white shadow-md relative overflow-hidden">
+        <div className="absolute right-0 bottom-0 translate-x-3 translate-y-3 opacity-10">
+          <Award size={100} />
+        </div>
+        <div className="relative z-10 flex justify-between items-start">
+          <div>
+            <span className="text-orange-400 font-bold uppercase tracking-widest text-[10px]">Title Status</span>
+            <h1 className="text-xl font-serif font-bold text-stone-100">{rank}</h1>
+            <p className="text-xs text-stone-300 mt-1 flex items-center gap-1">
+              <span>Age {currentAge}</span>
+              <span className="text-stone-500">•</span>
+              <span className="text-orange-300 font-semibold">{getLifeStage(currentAge)}</span>
+            </p>
+          </div>
+          <div className="bg-white/10 border border-white/20 text-white rounded-xl px-2.5 py-1 text-center shrink-0">
+            <span className="text-[9px] block text-stone-300 uppercase font-bold tracking-wider leading-none">Reputation</span>
+            <span className="font-bold text-sm flex items-center justify-center gap-1 mt-0.5"><Star size={12} className="text-amber-400" fill="currentColor"/> {state.reputation}</span>
+          </div>
+        </div>
       </div>
 
+      {/* Main metrics grid */}
       <section className="grid grid-cols-2 gap-3">
         <div className="bg-[#FDF6E3] p-4 rounded-2xl border border-orange-100 shadow-sm flex flex-col justify-between">
           <p className="text-[10px] text-stone-500 uppercase font-bold mb-1">Available Cash</p>
-          <p className="text-xl font-bold text-green-700 font-mono">{formatCurrency(state.cash)}</p>
+          <p className="text-lg font-bold text-green-700 font-mono tracking-tight">{formatCurrency(state.cash)}</p>
         </div>
         <div className="bg-[#FFF1F1] p-4 rounded-2xl border border-red-100 shadow-sm flex flex-col justify-between">
           <p className="text-[10px] text-stone-500 uppercase font-bold mb-1">Total Debt</p>
-          <p className="text-xl font-bold text-red-600 font-mono">{formatCurrency(state.debt)}</p>
+          <p className="text-lg font-bold text-red-600 font-mono tracking-tight">{formatCurrency(state.debt)}</p>
         </div>
         
-        <div className="col-span-2 bg-gradient-to-br from-stone-50 to-white p-4 rounded-2xl shadow-sm border border-stone-200">
-          <p className="text-[10px] text-stone-500 uppercase font-bold mb-1">Net Worth</p>
-          <p className="text-3xl font-bold text-stone-800 font-mono">{formatCurrency(netWorth)}</p>
+        <div className="col-span-2 bg-white p-4 rounded-2xl shadow-sm border border-stone-150">
+          <div className="flex justify-between items-center mb-1">
+            <p className="text-[10px] text-stone-500 uppercase font-bold">Consolidated Net Worth</p>
+            <span className="text-[9px] text-[#C2410C] font-bold uppercase shrink-0">Progressing</span>
+          </div>
+          <p className="text-2xl font-bold text-stone-800 font-mono tracking-tight">{formatCurrency(netWorth)}</p>
         </div>
 
-        <div className="bg-white border border-stone-200 p-4 rounded-2xl flex flex-col justify-between">
-          <p className="text-[10px] text-stone-500 uppercase font-bold mb-1">Energy</p>
-          <div className="flex items-center gap-2 mt-1">
-             <div className="flex-1 h-2 bg-stone-100 rounded-full overflow-hidden">
-               <div className="h-full bg-orange-500" style={{ width: `${(state.energy / state.maxEnergy) * 100}%` }}></div>
-             </div>
-             <span className="text-[11px] font-bold text-stone-700">{state.energy}/{state.maxEnergy}</span>
+        {/* Energy meter */}
+        <div className="bg-white border border-stone-200 p-4 rounded-2xl col-span-2 flex flex-col justify-between">
+          <div className="flex justify-between items-center mb-1">
+            <span className="text-[10px] text-stone-500 uppercase font-bold">Physical Stamina (Energy)</span>
+            <span className="text-[10px] text-stone-700 font-bold font-mono">{state.energy}/{state.maxEnergy}</span>
           </div>
-        </div>
-        <div className="bg-white border border-stone-200 p-4 rounded-2xl flex flex-col justify-between">
-          <p className="text-[10px] text-stone-500 uppercase font-bold mb-1">Reputation</p>
-          <div className="flex items-center gap-1 mt-1 font-bold text-stone-800 text-lg">
-             <Star size={16} className="text-amber-500" fill="currentColor"/> {state.reputation}
+          <div className="h-2 bg-stone-100 rounded-full overflow-hidden relative">
+            <div className="h-full bg-orange-500 rounded-full transition-all duration-300" style={{ width: `${(state.energy / state.maxEnergy) * 100}%` }}></div>
           </div>
         </div>
       </section>
 
-      <div className="bg-white p-4 rounded-2xl shadow-sm border border-stone-200">
-        <h3 className="text-[10px] text-stone-500 uppercase font-bold mb-3">Daily Cash Flow</h3>
-        <div className="flex justify-between items-center mb-2">
-          <span className="text-sm font-semibold text-stone-600">Total Income</span>
+      {/* Synergies Active Section */}
+      {activeSynergies.length > 0 && (
+        <div className="bg-[#FAFDFB] border border-emerald-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <div className="flex justify-between items-center">
+            <h3 className="text-xs text-emerald-800 uppercase font-bold tracking-wider flex items-center gap-1.5 leading-none"><Flame size={14} className="text-emerald-600" fill="currentColor"/> Active Supply chains ({activeSynergies.length})</h3>
+            <span className="px-2 py-0.5 bg-emerald-100 border border-emerald-200 text-emerald-800 rounded-md text-[9px] font-bold">Discounts Enabled</span>
+          </div>
+          <div className="flex flex-col gap-2">
+            {activeSynergies.map((syn, idx) => (
+              <div key={idx} className="bg-white border border-stone-100 rounded-xl p-2.5 flex justify-between items-center gap-2">
+                <div>
+                  <h4 className="font-serif font-bold text-stone-800 text-xs">{syn.name}</h4>
+                  <p className="text-[10px] text-stone-500">{syn.description}</p>
+                </div>
+                <span className="text-[10px] font-bold text-emerald-600 shrink-0 text-right">{syn.bonus}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Daily Cash Flow card */}
+      <div className="bg-white p-4 rounded-2xl shadow-sm border border-stone-150">
+        <h3 className="text-[10px] text-stone-500 uppercase font-bold mb-3">Daily Ledger</h3>
+        <div className="flex justify-between items-center mb-2 text-xs">
+          <span className="font-semibold text-stone-600">Total Inflows (Passive + Profits)</span>
           <span className="text-green-600 font-bold font-mono">+{formatCurrency(income)}</span>
         </div>
-        <div className="flex justify-between items-center bg-[#FFF1F1] px-2 py-1.5 rounded-lg border border-red-50">
-          <span className="text-sm font-semibold text-red-600">Total Expense</span>
-          <span className="text-red-600 font-bold font-mono">-{formatCurrency(expense)}</span>
+        <div className="flex justify-between items-center bg-[#FFF1F1] px-2 py-2 rounded-xl border border-red-50 text-xs">
+          <span className="font-semibold text-red-600">Total Outflows (Rent + EMIs + Maintenance)</span>
+          <span className="text-red-700 font-bold font-mono">-{formatCurrency(expense)}</span>
         </div>
         <div className="flex justify-between items-center mt-3 pt-3 border-t border-stone-100">
-          <span className="text-sm font-bold text-stone-800 uppercase tracking-wider">Net Daily</span>
-          <span className={`font-bold font-mono text-lg ${income - expense >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+          <span className="text-xs font-bold text-stone-800 uppercase tracking-widest">Net Daily Balance</span>
+          <span className={`font-bold font-mono text-base ${income - expense >= 0 ? 'text-green-600' : 'text-red-600'}`}>
             {income - expense >= 0 ? '+' : ''}{formatCurrency(income - expense)}
           </span>
         </div>
       </div>
 
+      {/* Farming Granary/Inventory shed */}
+      {hasInventory && (
+        <div className="bg-[#FAF9FB] border border-purple-100 rounded-2xl p-4 shadow-sm space-y-3">
+          <div className="flex justify-between items-center">
+            <h3 className="text-xs text-purple-800 uppercase font-bold tracking-wider leading-none">Granary & Dairy Stocks</h3>
+            <button 
+              onClick={sellAllInventory}
+              className="px-2.5 py-1 text-[10px] bg-purple-600 text-white font-bold rounded-lg border border-purple-700 hover:bg-purple-700 transition"
+            >
+              Sell All Crops
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {state.inventory.filter(item => item.quantity > 0).map((item) => (
+              <div key={item.itemId} className="bg-white border border-stone-100 p-2 rounded-xl flex justify-between items-center gap-1 shadow-xs">
+                <div>
+                  <p className="font-serif font-bold text-stone-850 text-xs">{item.name}</p>
+                  <p className="text-[10px] text-stone-400 font-bold font-mono">{item.quantity} Units</p>
+                </div>
+                <div className="text-right">
+                  <span className="text-[10px] font-bold text-purple-700 font-mono block">@{formatCurrency(item.sellPrice)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Skip/Advance Button */}
       <button 
-        onClick={nextDay}
-        className="w-full bg-orange-600 text-white font-bold text-lg py-4 rounded-2xl shadow-md mt-2 hover:bg-orange-700 active:scale-95 transition-all flex items-center justify-center gap-2"
+        onClick={() => nextDay(true)}
+        className="w-full bg-orange-600 text-white font-bold text-base py-3.5 rounded-2xl shadow-md hover:bg-orange-700 active:scale-98 transition-all flex items-center justify-center gap-2"
       >
-        <span>Next Day</span>
-        <div className="w-6 h-6 bg-white/20 rounded-full flex items-center justify-center text-xs">⏭️</div>
+        <span>End Day (Tick Time)</span>
+        <ArrowRight size={16} />
       </button>
 
-      <div className="mt-2">
-        <h3 className="text-[10px] text-stone-500 uppercase font-bold mb-2 ml-1">Diary Entries (Logs)</h3>
+      {/* Diary Logs */}
+      <div>
+        <h3 className="text-[10px] text-stone-500 uppercase font-bold mb-2 ml-1">Daily Log (Sarbajit's Diary)</h3>
         <div className="bg-white p-4 rounded-2xl border border-stone-200">
           <div className="flex flex-col gap-2 max-h-40 overflow-y-auto text-xs font-mono text-stone-600 hide-scrollbar">
             {state.logs.length === 0 && <span className="italic text-stone-400">No recent actions</span>}

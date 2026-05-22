@@ -1,122 +1,249 @@
 import React, { useState } from 'react';
 import { useGame } from '../GameContext';
-import { BUSINESSES, formatCurrency } from '../data';
-import { Store, TrendingUp, Star, ArrowUpCircle } from 'lucide-react';
+import { BUSINESSES, formatCurrency, EDUCATION_COURSES, LANDS } from '../data';
+import { Store, TrendingUp, Star, ArrowUpCircle, Key, Percent, Sparkles, Trash2, Home } from 'lucide-react';
 
 export const BusinessArea = () => {
-  const { state, buyBusiness, upgradeBusiness } = useGame();
-  const [filter, setFilter] = useState<'All' | 'Village' | 'Town' | 'City'>('All');
+  const { state, buyBusiness, upgradeBusiness, sellBusiness } = useGame();
+  
+  // Tab states
+  const [activeTab, setActiveTab] = useState<'all' | 'village' | 'town' | 'city' | 'luxury'>('all');
+  
+  // Active purchase modes per unowned card: 'buy' | 'rent'
+  const [purchaseModes, setPurchaseModes] = useState<Record<string, 'buy' | 'rent'>>({});
 
-  const categories = ['All', 'Village', 'Town', 'City'];
+  const filtered = BUSINESSES.filter(b => {
+    if (activeTab === 'all') return true;
+    return b.category.toLowerCase() === activeTab;
+  });
 
-  const filtered = BUSINESSES.filter(b => filter === 'All' || b.category === filter);
+  const togglePurchaseMode = (bId: string, mode: 'buy' | 'rent') => {
+    setPurchaseModes(prev => ({ ...prev, [bId]: mode }));
+  };
 
   return (
     <div className="flex flex-col gap-4 pb-24">
-      <div className="bg-white border border-stone-200 text-stone-800 p-4 rounded-xl shadow-sm">
-        <h2 className="text-xl font-serif font-bold text-[#C2410C]">Your Businesses</h2>
-        <p className="text-stone-500 text-xs mt-1">Buy businesses and generate daily income.</p>
+      {/* Banner card */}
+      <div className="bg-white border border-stone-200 text-stone-800 p-4 rounded-2xl shadow-sm">
+        <h2 className="text-lg font-serif font-bold text-[#C2410C]">Enterprises & Shops</h2>
+        <p className="text-stone-500 text-xs mt-0.5">Rent locations or buy outright to spawn robust passive cashflow pipelines.</p>
       </div>
 
-      <div className="flex gap-4 border-b border-stone-200 pb-2 overflow-x-auto hide-scrollbar">
-        {categories.map(c => (
-          <button 
-            key={c}
-            onClick={() => setFilter(c as any)}
-            className={`pb-2 text-xs font-bold whitespace-nowrap border-b-2 transition-all 
-              ${filter === c 
-                ? 'border-orange-600 text-orange-600' 
-                : 'border-transparent text-stone-400 hover:text-stone-600'}`}
+      {/* Tabs list */}
+      <div className="flex gap-1.5 overflow-x-auto pb-1 hide-scrollbar">
+        {(['all', 'village', 'town', 'city', 'luxury'] as const).map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold capitalize border transition-all shrink-0 ${
+              activeTab === tab 
+                ? 'bg-orange-600 text-white border-orange-600' 
+                : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50'
+            }`}
           >
-            {c.toUpperCase()}
+            {tab === 'all' ? 'All Tiers' : `${tab}`}
           </button>
         ))}
       </div>
 
-      <div className="flex flex-col gap-3">
+      {/* Grid rendering */}
+      <div className="flex flex-col gap-4">
         {filtered.map(b => {
-          const isOwned = state.ownedBusinesses[b.id] !== undefined;
-          const currentLevel = state.ownedBusinesses[b.id] || 0;
+          const matchV2 = state.ownedBusinessesV2[b.id];
+          const isOwned = matchV2 !== undefined;
+          const currentLevel = matchV2 ? matchV2.level : 0;
+          const isRented = matchV2 ? matchV2.isRented : false;
+          
           const isMaxLevel = currentLevel >= b.maxLevel;
           
-          const isLocked = !isOwned && state.reputation < b.reqReputation;
-          const canAffordBuy = state.cash >= b.purchaseCost;
-          
+          // Verify constraints checks
+          const hasSufficientRep = state.reputation >= b.requiredReputation;
+          const hasMissingLicenses = b.requiredLicense && b.requiredLicense.some(lId => !state.education.includes(lId));
+          const hasMissingEdu = b.requiredEducation && b.requiredEducation.some(eId => !state.education.includes(eId));
+          const hasMissingLand = b.requiredLandType && !state.ownedLands.some(l => l.landId === b.requiredLandType);
+
+          const isLocked = !isOwned && (hasMissingLicenses || hasMissingEdu || hasMissingLand || !hasSufficientRep);
+
+          // Payout ranges
+          const currentIncomeMin = isOwned ? b.dailyIncomeMin * Math.pow(b.incomeMult, currentLevel - 1) : b.dailyIncomeMin;
+          const currentIncomeMax = isOwned ? b.dailyIncomeMax * Math.pow(b.incomeMult, currentLevel - 1) : b.dailyIncomeMax;
+          let currentExpense = isOwned ? b.dailyExpense * currentLevel : b.dailyExpense;
+          if (isOwned && isRented) {
+            currentExpense += b.rentCost; 
+          }
+
+          // Purchase & renting costs
+          const selectMode = purchaseModes[b.id] || 'buy';
+          const upfrontCost = selectMode === 'rent' ? Math.floor(b.purchaseCost * 0.15) : b.purchaseCost;
+          const canAffordBuy = state.cash >= upfrontCost;
+
+          // Upgrade calculations
           const upgradeCost = Math.floor(b.purchaseCost * Math.pow(b.upgradeCostMult, currentLevel));
           const canAffordUpgrade = state.cash >= upgradeCost;
 
-          const currentIncomeMin = isOwned ? b.dailyIncomeMin * Math.pow(b.incomeMult, currentLevel - 1) : b.dailyIncomeMin;
-          const currentIncomeMax = isOwned ? b.dailyIncomeMax * Math.pow(b.incomeMult, currentLevel - 1) : b.dailyIncomeMax;
-          const currentExpense = isOwned ? b.dailyExpense * currentLevel : b.dailyExpense;
+          // Sell refund estimate
+          const sellRefund = isRented 
+            ? Math.floor(b.purchaseCost * 0.10) 
+            : Math.floor(b.purchaseCost * 0.5 * Math.pow(1.1, currentLevel - 1));
 
           return (
-            <div key={b.id} className={`bg-white p-4 rounded-2xl shadow-sm border ${isOwned ? 'border-orange-200 bg-orange-50/20' : 'border-stone-200'} ${isLocked ? 'opacity-60 grayscale' : ''}`}>
-              <div className="flex justify-between items-start mb-4">
+            <div 
+              id={`biz-${b.id}`}
+              key={b.id} 
+              className={`bg-white p-4 rounded-2xl shadow-sm border transition-all ${
+                isOwned 
+                  ? isRented
+                    ? 'border-yellow-200 bg-yellow-50/10'
+                    : 'border-emerald-200 bg-emerald-50/10' 
+                  : 'border-stone-200 hover:border-orange-200'
+              } ${isLocked ? 'opacity-70 grayscale' : ''}`}
+            >
+              <div className="flex justify-between items-start gap-2 mb-3">
                 <div>
-                  <h3 className="font-bold text-stone-800 text-base flex items-center gap-2">
-                    <Store size={16} className="text-orange-500"/> {b.name}
+                  <div className="flex items-center gap-1 flex-wrap mb-1">
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-stone-100 text-stone-600 border border-stone-150 capitalize">
+                      {b.category}
+                    </span>
+                    {isOwned && (
+                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${isRented ? 'bg-amber-50 text-amber-700 border-amber-100' : 'bg-emerald-50 text-emerald-700 border-emerald-100'}`}>
+                        {isRented ? 'Leased Space' : 'Props Owner'}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="font-serif font-bold text-stone-850 text-base leading-tight flex items-center gap-1.5">
+                    {b.name}
                   </h3>
-                  <span className="text-[9px] font-bold uppercase text-stone-500 mt-1 inline-block">{b.category}</span>
                 </div>
                 {isOwned && (
-                  <div className="bg-orange-100 text-orange-800 px-2.5 py-1 flex flex-col items-center justify-center rounded-lg border border-orange-200">
-                    <span className="text-[8px] font-bold uppercase">Level</span>
-                    <span className="font-bold text-xs">{currentLevel}/{b.maxLevel}</span>
+                  <div className="bg-stone-50 text-stone-700 px-2.5 py-1 rounded-xl border border-stone-200 text-center shrink-0">
+                    <span className="text-[8px] block font-bold uppercase tracking-wider leading-none">Rating</span>
+                    <span className="font-bold text-xs">{currentLevel}/{b.maxLevel} ★</span>
                   </div>
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-2 mb-4">
+              <p className="text-xs text-stone-500 mb-3">{b.description}</p>
+
+              {/* Inflow / Outflow metrics */}
+              <div className="grid grid-cols-2 gap-2 mb-3">
                 <div className="bg-stone-50 border border-stone-100 p-2.5 rounded-xl flex flex-col">
-                  <span className="text-[9px] font-bold uppercase text-stone-500 mb-0.5">Est. Daily Income</span>
-                  <span className="font-bold text-green-700 font-mono text-sm">{formatCurrency(currentIncomeMin)} - {formatCurrency(currentIncomeMax)}</span>
+                  <span className="text-[9px] font-bold uppercase text-stone-400 mb-0.5">Est. Daily Income</span>
+                  <span className="font-bold text-green-700 font-mono text-xs">{formatCurrency(currentIncomeMin)} - {formatCurrency(currentIncomeMax)}</span>
                 </div>
                 <div className="bg-stone-50 border border-stone-100 p-2.5 rounded-xl flex flex-col">
-                  <span className="text-[9px] font-bold uppercase text-stone-500 mb-0.5">Daily Expense</span>
-                  <span className="font-bold text-red-600 font-mono text-sm">-{formatCurrency(currentExpense)}</span>
+                  <span className="text-[9px] font-bold uppercase text-stone-400 mb-0.5">Daily Expense</span>
+                  <span className="font-bold text-red-600 font-mono text-xs">-{formatCurrency(currentExpense)}</span>
                 </div>
-                {isOwned && (
-                  <div className="col-span-2 bg-stone-50 border border-stone-100 p-2 rounded-xl flex justify-between items-center px-4">
-                    <span className="text-[10px] font-bold uppercase text-stone-500">Staff Count</span>
-                    <span className="font-bold text-stone-700 text-sm">{currentLevel * 3 + 2} Employees</span>
-                  </div>
-                )}
               </div>
 
+              {/* Requirement checks */}
+              {isLocked && (
+                <div className="bg-red-50 border border-red-100 p-2.5 rounded-xl text-[10px] text-red-900 font-bold space-y-1 my-3">
+                  <p className="flex items-center gap-1 leading-none font-extrabold text-red-800">⚠️ Licensing & Zoning blocks:</p>
+                  {!hasSufficientRep && (
+                    <p className="font-semibold text-stone-500">• Social distrust: Requires {b.requiredReputation} Reputation</p>
+                  )}
+                  {hasMissingLicenses && b.requiredLicense && (
+                    <p className="font-semibold text-stone-500">
+                      • Missing administrative permit: "{b.requiredLicense.map(l => EDUCATION_COURSES.find(x => x.id === l)?.name || l).join(', ')}"
+                    </p>
+                  )}
+                  {hasMissingEdu && b.requiredEducation && (
+                    <p className="font-semibold text-stone-500">
+                      • Missing course training: "{b.requiredEducation.map(e => EDUCATION_COURSES.find(x => x.id === e)?.name || e).join(', ')}"
+                    </p>
+                  )}
+                  {hasMissingLand && b.requiredLandType && (
+                    <p className="font-semibold text-stone-500">
+                      • Real-estate constraint: Requires purchasing a "{LANDS.find(l => l.id === b.requiredLandType)?.name || b.requiredLandType}" plot in Land Market
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Business upgrade/lease controller */}
               {!isOwned ? (
                 isLocked ? (
-                  <div className="w-full bg-[#F5F5F4] text-stone-400 font-bold py-3 rounded-xl text-center flex items-center justify-center gap-2 text-sm border border-stone-200/50">
-                   <Star size={14} /> Requires {b.reqReputation} Rep
+                  <div className="w-full bg-[#FAF9F5] border border-stone-200 text-stone-400 font-bold py-2.5 rounded-xl text-center text-xs">
+                    Incomplete Corporate Accreditations
                   </div>
                 ) : (
-                  <button
-                    onClick={() => buyBusiness(b)}
-                    disabled={!canAffordBuy}
-                    className={`w-full font-bold py-3 rounded-xl transition-all flex justify-center items-center gap-2 text-sm shadow-sm
-                      ${canAffordBuy 
-                        ? 'bg-orange-600 text-white hover:bg-orange-700 active:scale-95' 
-                        : 'bg-stone-100 text-stone-400 border border-stone-200 cursor-not-allowed'}`}
-                  >
-                    Buy for {formatCurrency(b.purchaseCost)}
-                  </button>
+                  <div className="space-y-3 pt-1">
+                    {/* Toggle Selector between buy and rent */}
+                    <div className="flex bg-stone-100 p-1 rounded-xl border border-stone-200">
+                      <button
+                        type="button"
+                        onClick={() => togglePurchaseMode(b.id, 'buy')}
+                        className={`flex-1 py-1 text-xs font-bold rounded-lg transition-all ${
+                          selectMode === 'buy'
+                            ? 'bg-white text-stone-800 shadow-xs'
+                            : 'text-stone-400 hover:text-stone-600'
+                        }`}
+                      >
+                        Buy equity
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => togglePurchaseMode(b.id, 'rent')}
+                        className={`flex-1 py-1 text-xs font-bold rounded-lg transition-all ${
+                          selectMode === 'rent'
+                            ? 'bg-white text-stone-800 shadow-xs'
+                            : 'text-stone-400 hover:text-stone-600'
+                        }`}
+                      >
+                        Lease space (15% dep)
+                      </button>
+                    </div>
+
+                    <div className="flex justify-between items-center text-[10px] text-stone-400 font-semibold px-1">
+                      <span>{selectMode === 'rent' ? `Daily Rent: +${formatCurrency(b.rentCost)}` : 'No daily rent charges'}</span>
+                      <span>Upfront: {formatCurrency(upfrontCost)}</span>
+                    </div>
+
+                    <button
+                      onClick={() => buyBusiness(b, selectMode === 'rent')}
+                      disabled={!canAffordBuy}
+                      className={`w-full font-bold py-2.5 rounded-xl text-xs transition-all shadow-sm flex items-center justify-center gap-1.5
+                        ${canAffordBuy 
+                          ? 'bg-orange-600 text-white hover:bg-orange-700 active:scale-97' 
+                          : 'bg-stone-100 text-stone-400 border border-stone-200 cursor-not-allowed'}`}
+                    >
+                      Establish {selectMode === 'rent' ? 'Lease' : 'Ownership'}
+                    </button>
+                  </div>
                 )
               ) : (
-                isMaxLevel ? (
-                   <div className="w-full bg-stone-100 text-stone-500 border border-stone-200/50 font-bold py-3 rounded-xl text-center text-sm">
-                    Max Level Reached
+                <div className="space-y-2 pt-2 border-t border-stone-100 flex flex-col gap-1">
+                  <div className="grid grid-cols-2 gap-2">
+                    {isMaxLevel ? (
+                      <div className="col-span-2 text-center text-stone-400 text-xs font-bold py-2 bg-stone-50 border border-stone-150 rounded-xl">
+                        Maximum Tier Achieved
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => upgradeBusiness(b)}
+                        disabled={!canAffordUpgrade}
+                        className={`col-span-2 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-sm
+                          ${canAffordUpgrade 
+                            ? 'bg-stone-850 text-white hover:bg-stone-900 active:scale-[0.98]' 
+                            : 'bg-stone-100 text-stone-400 border border-stone-200 cursor-not-allowed'}`}
+                      >
+                        <ArrowUpCircle size={14} /> Upgrade Rating ({formatCurrency(upgradeCost)})
+                      </button>
+                    )}
+
+                    <button
+                      onClick={() => {
+                        if (confirm(`Do you wish to shut down & liquidate "${b.name}"? This yields ${formatCurrency(sellRefund)} in cash.`)) {
+                          sellBusiness(b.id);
+                        }
+                      }}
+                      className="col-span-2 border border-red-200 text-red-600 bg-red-50/20 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 hover:bg-red-50 transition"
+                    >
+                      <Trash2 size={12} /> Liquidate Outpost (+{formatCurrency(sellRefund)})
+                    </button>
                   </div>
-                ) : (
-                  <button
-                    onClick={() => upgradeBusiness(b)}
-                    disabled={!canAffordUpgrade}
-                    className={`w-full font-bold py-3 rounded-xl transition-all flex justify-center items-center gap-2 text-sm shadow-sm
-                      ${canAffordUpgrade 
-                        ? 'bg-stone-800 text-white hover:bg-stone-900 active:scale-95' 
-                        : 'bg-stone-100 text-stone-400 border border-stone-200 cursor-not-allowed'}`}
-                  >
-                    <ArrowUpCircle size={16} /> Upgrade for {formatCurrency(upgradeCost)}
-                  </button>
-                )
+                </div>
               )}
             </div>
           );

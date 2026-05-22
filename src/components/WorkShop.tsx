@@ -1,63 +1,143 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useGame } from '../GameContext';
-import { JOBS, formatCurrency } from '../data';
-import { Briefcase, Battery, Star, AlertCircle } from 'lucide-react';
+import { JOBS, formatCurrency, EDUCATION_COURSES } from '../data';
+import { Briefcase, Battery, Star, Lock, Hammer, ShieldAlert, Award, ChevronRight, HelpCircle } from 'lucide-react';
 
 export const WorkShop = () => {
   const { state, doWork } = useGame();
+  const [activeTab, setActiveTab] = useState<'all' | 'daily' | 'skilled' | 'professional'>('all');
+
+  const currentAge = 18 + Math.floor((state.day - 1) / 30);
+
+  const filteredJobs = JOBS.filter(job => {
+    if (activeTab === 'all') return true;
+    return job.category === activeTab;
+  });
+
+  const getEducationLabel = (id: string) => {
+    return EDUCATION_COURSES.find(x => x.id === id)?.name || id;
+  };
 
   return (
     <div className="flex flex-col gap-4 pb-24">
-      <div className="bg-white border border-stone-200 text-stone-800 p-4 rounded-xl shadow-sm flex justify-between items-center">
+      {/* Stamina & Banner header */}
+      <div className="bg-white border border-stone-200 text-stone-800 p-4 rounded-2xl shadow-sm flex justify-between items-center">
         <div>
-          <h2 className="text-xl font-serif font-bold text-[#C2410C]">Daily Jobs</h2>
-          <p className="text-stone-500 text-xs mt-1">Work hard to earn starting cash.</p>
+          <h2 className="text-lg font-serif font-bold text-[#C2410C]">Work Workshop</h2>
+          <p className="text-stone-500 text-xs mt-0.5">Physical exertion builds your initial savings.</p>
         </div>
-        <div className="bg-orange-50 border border-orange-100 px-3 py-1.5 rounded-lg flex items-center gap-1.5 font-bold text-orange-700 shadow-sm">
-          <Battery size={14} /> {state.energy}
+        <div className="bg-orange-50 border border-orange-100 px-3 py-2 rounded-xl flex items-center gap-1.5 font-bold text-orange-700 shadow-xs">
+          <Battery size={16} fill="currentColor" />
+          <span className="font-mono text-sm">{state.energy}/{state.maxEnergy}</span>
         </div>
       </div>
 
+      {/* Tabs list */}
+      <div className="flex gap-1 overflow-x-auto pb-1 hide-scrollbar">
+        {(['all', 'daily', 'skilled', 'professional'] as const).map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold capitalize border transition-all shrink-0 ${
+              activeTab === tab 
+                ? 'bg-orange-600 text-white border-orange-600' 
+                : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50'
+            }`}
+          >
+            {tab === 'all' ? 'All Jobs' : `${tab} lines`}
+          </button>
+        ))}
+      </div>
+
+      {/* Grid List */}
       <div className="flex flex-col gap-3">
-        {JOBS.map(job => {
-          const isLocked = state.reputation < job.reqReputation;
+        {filteredJobs.map(job => {
+          // Locks
+          const locksRep = state.reputation < job.reqReputation;
+          const locksEdu = job.requiredEducation && !job.requiredEducation.every(e => state.education.includes(e));
+          const locksAge = job.requiredAge && currentAge < job.requiredAge;
+          
+          const isLocked = locksRep || locksEdu || locksAge;
           const canAffordEnergy = state.energy >= job.energyCost;
 
           return (
-            <div key={job.id} className={`bg-white p-4 rounded-2xl shadow-sm border border-stone-200 ${isLocked ? 'opacity-60 grayscale' : ''}`}>
-              <div className="flex justify-between items-start mb-4">
-                <h3 className="font-bold text-stone-800 text-base flex items-center gap-2">
-                  <Briefcase size={16} className="text-orange-500"/> {job.name}
-                </h3>
-              </div>
-              
-              <div className="grid grid-cols-2 gap-2 mb-4">
-                <div className="flex flex-col bg-stone-50 border border-stone-100 p-2.5 rounded-xl">
-                  <span className="text-[9px] font-bold uppercase text-stone-500 mb-0.5">Reward Range</span>
-                  <span className="font-bold text-green-700 font-mono text-sm">{formatCurrency(job.rewardMin)} - {formatCurrency(job.rewardMax)}</span>
+            <div 
+              id={`job-${job.id}`}
+              key={job.id} 
+              className={`bg-white p-4 rounded-2xl shadow-xs border transition-all ${
+                isLocked 
+                  ? 'border-stone-205 bg-stone-50/40 opacity-75' 
+                  : 'border-stone-200 hover:border-orange-200'
+              }`}
+            >
+              <div className="flex justify-between items-start gap-2 mb-2">
+                <div>
+                  <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-stone-100 text-stone-600 border border-stone-150 capitalize">
+                      {job.category}
+                    </span>
+                    {job.requiredAge && (
+                      <span className="text-[9px] text-stone-500 font-bold bg-orange-50 border border-orange-100 px-1 rounded">
+                        Age {job.requiredAge}+
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="font-serif font-bold text-stone-850 text-base leading-tight">
+                    {job.name}
+                  </h3>
                 </div>
-                <div className="flex flex-col bg-stone-50 border border-stone-100 p-2.5 rounded-xl">
-                  <span className="text-[9px] font-bold uppercase text-stone-500 mb-0.5">Energy Cost</span>
-                  <span className="font-bold text-orange-600 font-mono text-sm flex items-center gap-1"><Battery size={12}/> -{job.energyCost}</span>
+                <div className="text-right shrink-0">
+                  <p className="text-[9px] text-stone-400 font-bold uppercase leading-none">Yield Estimate</p>
+                  <p className="font-mono font-bold text-green-700 text-sm leading-tight">
+                    {formatCurrency(job.rewardMin)} - {formatCurrency(job.rewardMax)}
+                  </p>
                 </div>
               </div>
 
-              {isLocked ? (
-                <div className="w-full bg-[#F5F5F4] text-stone-400 font-bold py-3 rounded-xl text-center flex items-center justify-center gap-2 text-sm border border-stone-200/50">
-                  <Star size={14} /> Requires {job.reqReputation} Rep
+              <p className="text-xs text-stone-500 leading-normal mb-3">{job.description}</p>
+
+              {/* Requirement Warnings */}
+              {isLocked && (
+                <div className="mb-3 bg-red-50/80 border border-red-100 px-3 py-2 rounded-xl text-[10px] text-red-900 font-bold space-y-0.5">
+                  <p className="flex items-center gap-1 leading-none mb-1"><Lock size={12}/> Locked Requirements:</p>
+                  {locksRep && <p className="font-semibold text-stone-500">• Requires {job.reqReputation} Reputation (You have {state.reputation})</p>}
+                  {locksEdu && job.requiredEducation && (
+                    <p className="font-semibold text-stone-500">
+                      • Requires specialized training: "{job.requiredEducation.map(getEducationLabel).join(', ')}"
+                    </p>
+                  )}
+                  {locksAge && job.requiredAge && <p className="font-semibold text-stone-500">• Reaches minimal age: {job.requiredAge} (You are {currentAge})</p>}
                 </div>
-              ) : (
-                <button
-                  onClick={() => doWork(job)}
-                  disabled={!canAffordEnergy}
-                  className={`w-full font-bold py-3 rounded-xl transition-all flex justify-center items-center gap-2 text-sm shadow-sm
-                    ${canAffordEnergy 
-                      ? 'bg-orange-600 text-white hover:bg-orange-700 active:scale-95' 
-                      : 'bg-stone-100 text-stone-400 border border-stone-200 cursor-not-allowed'}`}
-                >
-                  {canAffordEnergy ? 'Do Work' : 'Not enough energy'}
-                </button>
               )}
+
+              {/* Energy cost details */}
+              <div className="flex justify-between items-center bg-stone-50 border border-stone-100/50 p-2 rounded-xl mb-4 text-[11px] font-mono">
+                <span className="text-stone-500 font-semibold uppercase flex items-center gap-1"><Battery size={13} fill="currentColor" className="text-orange-500"/> Energy cost</span>
+                <span className="text-stone-800 font-bold">-{job.energyCost} Stamina</span>
+              </div>
+
+              {/* Work action */}
+              <div>
+                {isLocked ? (
+                  <button
+                    disabled
+                    className="w-full bg-stone-100 text-stone-300 font-bold py-2.5 rounded-xl text-center flex items-center justify-center gap-1.5 text-xs border border-stone-200 cursor-not-allowed"
+                  >
+                    <Lock size={12} /> Lacks Qualified Specialty
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => doWork(job)}
+                    disabled={!canAffordEnergy}
+                    className={`w-full font-bold py-2.5 rounded-xl transition-all flex justify-center items-center gap-1.5 text-xs cursor-pointer shadow-xs
+                      ${canAffordEnergy 
+                        ? 'bg-orange-600 text-white hover:bg-orange-700 active:scale-97' 
+                        : 'bg-stone-100 text-stone-400 border border-stone-250 cursor-not-allowed'}`}
+                  >
+                    {canAffordEnergy ? 'Do Shift' : 'Physically Exhausted'}
+                  </button>
+                )}
+              </div>
             </div>
           );
         })}

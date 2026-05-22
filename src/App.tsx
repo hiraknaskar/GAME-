@@ -13,7 +13,9 @@ import { Bank } from './components/Bank';
 import { AssetsShowroom } from './components/AssetsShowroom';
 import { Education } from './components/Education';
 import { Opportunities } from './components/Opportunities';
-import { LayoutDashboard, Briefcase, Store, Map, Landmark, CarFront, BellRing, Play, Pause, FastForward, SkipForward, X, TrendingUp, TrendingDown, Clock, BookOpen, Sparkles } from 'lucide-react';
+import { Workers } from './components/Workers';
+import { useTranslation } from 'react-i18next';
+import { LayoutDashboard, Briefcase, Store, Map, Landmark, CarFront, BellRing, Play, Pause, FastForward, SkipForward, X, TrendingUp, TrendingDown, Clock, BookOpen, Sparkles, Users } from 'lucide-react';
 import { DaySummary } from './types';
 
 const GameMain = () => {
@@ -29,7 +31,8 @@ const GameMain = () => {
   const [showReportsHistory, setShowReportsHistory] = useState(false);
   const [selectedReport, setSelectedReport] = useState<DaySummary | null>(null);
 
-  const { state, nextDay, resetGame, closeDaySummary, closeOfflineSummary } = useGame();
+  const { state, nextDay, resetGame, closeDaySummary, closeOfflineSummary, changeLanguage } = useGame();
+  const { t } = useTranslation();
   
   // Timer Reference
   const dayTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -104,14 +107,15 @@ const GameMain = () => {
   }, [isPaused, isVisible, isAnyModalOpen, gameSpeed, nextDay, activeDaySummary]);
 
   const tabs = [
-    { id: 'dashboard', label: 'Dash', icon: <LayoutDashboard size={18} /> },
-    { id: 'work', label: 'Work', icon: <Briefcase size={18} /> },
-    { id: 'business', label: 'Biz', icon: <Store size={18} /> },
-    { id: 'land', label: 'Land', icon: <Map size={18} /> },
-    { id: 'bank', label: 'Bank', icon: <Landmark size={18} /> },
-    { id: 'assets', label: 'Assets', icon: <CarFront size={18} /> },
-    { id: 'education', label: 'Edu', icon: <BookOpen size={18} /> },
-    { id: 'opportunities', label: 'Opps', icon: <Sparkles size={18} /> },
+    { id: 'dashboard', label: t('tabs.dash', 'Dash'), icon: <LayoutDashboard size={18} /> },
+    { id: 'work', label: t('tabs.work', 'Work'), icon: <Briefcase size={18} /> },
+    { id: 'business', label: t('tabs.biz', 'Biz'), icon: <Store size={18} /> },
+    { id: 'land', label: t('tabs.land', 'Land'), icon: <Map size={18} /> },
+    { id: 'bank', label: t('tabs.bank', 'Bank'), icon: <Landmark size={18} /> },
+    { id: 'assets', label: t('tabs.assets', 'Assets'), icon: <CarFront size={18} /> },
+    { id: 'education', label: t('tabs.edu', 'Edu'), icon: <BookOpen size={18} /> },
+    { id: 'opportunities', label: t('tabs.opps', 'Opps'), icon: <Sparkles size={18} /> },
+    { id: 'workers', label: t('tabs.workers', 'Crew'), icon: <Users size={18} /> },
   ];
 
   return (
@@ -119,13 +123,23 @@ const GameMain = () => {
       <header className="bg-white border-b border-stone-200 px-6 py-3 z-10 sticky top-0 shadow-sm flex flex-col gap-2">
         <div className="flex justify-between items-center">
           <h1 className="text-[#C2410C] font-serif font-bold text-xl tracking-tight">Gaon Se Crorepati</h1>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
              <button 
                onClick={() => setShowReportsHistory(true)} 
-               className="text-[10px] text-orange-600 font-bold uppercase tracking-wider hover:underline flex items-center gap-1 bg-orange-50 px-2 py-1 rounded-md"
+               className="text-[10px] text-orange-600 font-bold uppercase tracking-wider hover:underline flex items-center gap-1 bg-orange-50 px-2 py-0.5 rounded-md"
              >
                 <Clock size={10} /> Reports
              </button>
+             <span className="text-stone-300">|</span>
+             <select
+               value={state.selectedLanguage || 'en'}
+               onChange={(e) => changeLanguage(e.target.value as 'en' | 'hi' | 'bn')}
+               className="text-[10px] bg-stone-50 border border-stone-200 text-stone-700 font-bold uppercase rounded-md px-1.5 py-0.5 focus:outline-none cursor-pointer"
+             >
+               <option value="en">EN</option>
+               <option value="hi">हिन्दी</option>
+               <option value="bn">বাংলা</option>
+             </select>
              <span className="text-stone-300">|</span>
              <button onClick={() => {if(confirm('Are you sure you want to reset all data?')) resetGame()}} className="text-[10px] text-stone-400 font-bold uppercase tracking-wider underline">RESET</button>
           </div>
@@ -164,6 +178,7 @@ const GameMain = () => {
         {activeTab === 'assets' && <AssetsShowroom />}
         {activeTab === 'education' && <Education />}
         {activeTab === 'opportunities' && <Opportunities />}
+        {activeTab === 'workers' && <Workers />}
       </div>
 
       {state.activeEventMsg && !hideEvent && (

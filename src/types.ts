@@ -90,6 +90,18 @@ export interface GameState {
   ownedBusinessTools: string[]; // business tool asset IDs
   ownedInvestments: string[]; // passive investment asset IDs
   
+  // Tycoon Assets lists
+  ownedTrucks: string[];
+  ownedFarming: string[];
+  ownedAircraft: string[];
+  ownedBoats: string[];
+  ownedIslands: string[];
+  ownedSecurity: string[];
+  
+  // Home Upgrade System
+  currentHomeId: string; // Active Home Level ID
+  ownedHomeUpgrades: string[]; // List of purchased interior upgrade IDs
+
   logs: string[];
   activeEventMsg: string | null;
 
@@ -101,6 +113,8 @@ export interface GameState {
   activeOpportunities: ActiveOpportunity[];
   leasedProperties: string[]; // leased property IDs which player currently pays rent for
   activeLandUpgrades: ActiveLandUpgrade[];
+  workers: HiredWorker[];
+  selectedLanguage: 'en' | 'hi' | 'bn';
 }
 
 export interface Job {
@@ -201,15 +215,52 @@ export interface LandUpgrade {
 export interface Asset {
   id: string;
   name: string;
-  category: 'vehicle' | 'house' | 'lifestyle' | 'business_tool' | 'investment';
+  category: 'vehicle' | 'truck' | 'farming' | 'aircraft' | 'boat' | 'island' | 'security' | 'house' | 'lifestyle' | 'business_tool' | 'investment';
   cost: number;
   bonusDesc: string;
-  bonusType: 'work_reward' | 'business_income' | 'reputation' | 'expense_reduction' | 'land_growth' | 'loan_interest_reduction' | 'rent_income' | 'fuel_cost_reduction' | 'food_cost_reduction';
+  bonusType: string;
   bonusValue: number;
   requiredNetWorth?: number;
   requiredReputation?: number;
+  maintenanceCost?: number;
+  imageKey?: string;
   icon: string;
   description: string;
+}
+
+export interface HomeLevel {
+  id: string;
+  name: string;
+  cost: number;
+  requiredNetWorth: number;
+  requiredReputation: number;
+  level: number;
+  imageKey: string;
+  bonuses: {
+    reputation?: number;
+    energy_recovery?: number;
+    business_income?: number;
+    rent_income?: number;
+  };
+  description: string;
+}
+
+export interface HomeInteriorUpgrade {
+  id: string;
+  name: string;
+  cost: number;
+  bonuses: {
+    energy_recovery?: number;
+    reputation?: number;
+    education_speed?: number;
+    business_income?: number;
+    theft_risk_reduction?: number;
+    electricity_cost_reduction?: number;
+    vehicle_income?: number;
+    farming_income?: number;
+  };
+  description: string;
+  icon: string;
 }
 
 export interface BankLoan {
@@ -267,3 +318,21 @@ export interface Achievement {
   reqMetric: string;
   reqValue: number;
 }
+
+export interface HiredWorker {
+  id: string;
+  workerTypeId: string;
+  name: string;
+  role: 'Helper' | 'Salesman' | 'Cashier' | 'Cook' | 'Driver' | 'Accountant' | 'Manager' | 'Security Guard' | 'Mechanic' | 'Electrician' | 'Farm Worker' | 'Delivery Boy' | 'Cleaner' | 'Marketing Agent' | 'Software Developer' | 'HR Manager' | 'Factory Worker' | 'Machine Operator';
+  salaryPerDay: number;
+  skillLevel: number;
+  trustLevel: number;
+  productivityBonus: number;
+  suitableBusinessTypes: string[];
+  assignedBusinessId: string | null;
+  hireCost: number;
+  trainingCost: number;
+  risk: number;
+  icon: string;
+}
+

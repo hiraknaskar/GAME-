@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { GameState, Job, Business, Land, BankLoan, Asset, DaySummary, ActiveLoan, EducationCourse, LandUpgrade, Opportunity, InventoryItem, ActiveOpportunity, ActiveLandUpgrade, BusinessState } from './types';
-import { BUSINESSES, LANDS, ASSETS, LOANS, EDUCATION_COURSES, LAND_UPGRADES, OPPORTUNITIES, RANKS, LEASE_PROPERTIES } from './data';
+import { GameState, Job, Business, Land, BankLoan, Asset, DaySummary, ActiveLoan, EducationCourse, LandUpgrade, Opportunity, InventoryItem, ActiveOpportunity, ActiveLandUpgrade, BusinessState, HiredWorker } from './types';
+import { BUSINESSES, LANDS, ASSETS, LOANS, EDUCATION_COURSES, LAND_UPGRADES, OPPORTUNITIES, RANKS, LEASE_PROPERTIES, HOME_LEVELS, HOME_INTERIORS } from './data';
+import { WORKER_TEMPLATES, getRandomIndianName } from './data/workers';
+import i18n from './i18n';
 
 const INITIAL_STATE: GameState = {
   cash: 1000,
@@ -28,6 +30,18 @@ const INITIAL_STATE: GameState = {
   ownedLifestyle: [],
   ownedBusinessTools: [],
   ownedInvestments: [],
+  
+  // Tycoon Assets
+  ownedTrucks: [],
+  ownedFarming: [],
+  ownedAircraft: [],
+  ownedBoats: [],
+  ownedIslands: [],
+  ownedSecurity: [],
+
+  // Home Upgrade System
+  currentHomeId: 'h_mud',
+  ownedHomeUpgrades: [],
 
   // New features
   education: ['school_completed'],
@@ -36,7 +50,9 @@ const INITIAL_STATE: GameState = {
   inventory: [],
   activeOpportunities: [],
   leasedProperties: [],
-  activeLandUpgrades: []
+  activeLandUpgrades: [],
+  workers: [],
+  selectedLanguage: 'en'
 };
 
 type GameContextType = {
@@ -65,6 +81,13 @@ type GameContextType = {
   sellInventoryItem: (itemId: string, quantity: number) => void;
   sellAllInventory: () => void;
   getSynergies: () => { name: string; bonus: string; description: string; active: boolean }[];
+  buyHomeLevel: (homeId: string) => void;
+  buyHomeInteriorUpgrade: (upgradeId: string) => void;
+  hireWorker: (workerTypeId: string) => void;
+  assignWorker: (workerId: string, businessId: string | null) => void;
+  trainWorker: (workerId: string) => void;
+  fireWorker: (workerId: string) => void;
+  changeLanguage: (lang: 'en' | 'hi' | 'bn') => void;
 };
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
@@ -86,7 +109,15 @@ export const calculateNetWorthForState = (
   ownedHouses: string[],
   ownedLifestyle: string[] = [],
   ownedBusinessTools: string[] = [],
-  ownedInvestments: string[] = []
+  ownedInvestments: string[] = [],
+  ownedTrucks: string[] = [],
+  ownedFarming: string[] = [],
+  ownedAircraft: string[] = [],
+  ownedBoats: string[] = [],
+  ownedIslands: string[] = [],
+  ownedSecurity: string[] = [] ,
+  currentHomeId: string = 'h_mud',
+  ownedHomeUpgrades: string[] = []
 ) => {
   let nw = cash - debt;
   
@@ -114,12 +145,38 @@ export const calculateNetWorthForState = (
   });
 
   // Assets valuations (depreciates 10-30% on paper)
-  const additionals = [...ownedVehicles, ...ownedHouses, ...ownedLifestyle, ...ownedBusinessTools, ...ownedInvestments];
+  const additionals = [
+    ...ownedVehicles, 
+    ...ownedHouses, 
+    ...ownedLifestyle, 
+    ...ownedBusinessTools, 
+    ...ownedInvestments,
+    ...ownedTrucks,
+    ...ownedFarming,
+    ...ownedAircraft,
+    ...ownedBoats,
+    ...ownedIslands,
+    ...ownedSecurity
+  ];
   additionals.forEach(aId => {
     const a = ASSETS.find(x => x.id === aId);
     if (a) {
       const depMult = a.category === 'investment' ? 1.05 : 0.75; // Investments appreciate slightly
       nw += a.cost * depMult;
+    }
+  });
+
+  // Current active Home valuation
+  const activeHome = HOME_LEVELS.find(h => h.id === currentHomeId);
+  if (activeHome) {
+    nw += activeHome.cost * 0.90;
+  }
+
+  // Home interior upgrades valuation
+  ownedHomeUpgrades.forEach(upId => {
+    const up = HOME_INTERIORS.find(x => x.id === upId);
+    if (up) {
+      nw += up.cost * 0.80; // Assets add real equity value
     }
   });
 
@@ -129,6 +186,140 @@ export const calculateNetWorthForState = (
 export const getRankForNetWorth = (nw: number) => {
   const match = [...RANKS].reverse().find(r => nw >= r.minNetWorth);
   return match ? match.name : RANKS[0].name;
+};
+
+export const calculateSupplyChainBonus = (playerState: GameState): { totalSavings: number; activeSavingsList: string[] } => {
+  let savings = 0;
+  const list: string[] = [];
+  const keys = Object.keys(playerState.ownedBusinessesV2 || {});
+  
+  const hasFarm = keys.includes('b_dairy') || keys.includes('b_poultry') || playerState.ownedLands?.some(l => l.upgrades && (l.upgrades.includes('lu_farming') || l.upgrades.includes('lu_organic_farming') || l.upgrades.includes('lu_greenhouse')));
+  const hasDairy = keys.includes('b_dairy');
+  const hasPondFish = keys.includes('b_fish_pond') || playerState.ownedLands?.some(l => l.upgrades && l.upgrades.includes('lu_fish_farming'));
+  const hasPoultry = keys.includes('b_poultry');
+  const hasMill = keys.includes('b_rice_mill');
+  const hasKirana = keys.includes('b_kirana');
+  const hasSweet = keys.includes('b_sweet');
+  const hasRestaurant = keys.includes('b_restaurant') || keys.includes('b_cloud_kitchen');
+  const hasHotel = keys.includes('b_hotel') || keys.includes('b_hotel_chain');
+  const hasPump = keys.includes('b_petrol_pump') || keys.includes('b_petrol_pump_chain');
+  const hasTransport = keys.includes('b_transport') || keys.includes('b_logistics_company');
+  const hasHardware = keys.includes('b_hardware');
+  const hasConstruction = keys.includes('b_construction') || keys.includes('b_construction_empire');
+  const hasWarehouse = keys.includes('b_warehouse') || playerState.leasedProperties?.includes('lp_warehouse');
+  const hasLogistics = keys.includes('b_logistics_company') || keys.includes('b_logistics');
+  const hasSoftware = keys.includes('b_software') || keys.includes('b_software_company') || keys.includes('b_app_dev_company');
+  const hasOnlineOrdering = playerState.ownedHomeUpgrades?.includes('hi_computer') || playerState.ownedHomeUpgrades?.includes('hi_home_office') || playerState.ownedBusinessTools?.includes('bt_website') || playerState.ownedBusinessTools?.includes('bt_online_ordering');
+
+  // 1. Farm + Restaurant = material cost -30%
+  if (hasFarm && hasRestaurant) {
+    const bId = keys.includes('b_restaurant') ? 'b_restaurant' : 'b_cloud_kitchen';
+    const b = BUSINESSES.find(x => x.id === bId);
+    if (b) {
+      const lv = playerState.ownedBusinessesV2[bId]?.level || 1;
+      const originalCost = b.dailyExpense * lv;
+      savings += originalCost * 0.30;
+      list.push("Farm-to-Kitchen Service (-30% Restaurant Cost)");
+    }
+  }
+
+  // 2. Dairy + Sweet Shop = material cost -25%
+  if (hasDairy && hasSweet) {
+    const b = BUSINESSES.find(x => x.id === 'b_sweet');
+    if (b) {
+      const lv = playerState.ownedBusinessesV2['b_sweet']?.level || 1;
+      const originalCost = b.dailyExpense * lv;
+      savings += originalCost * 0.25;
+      list.push("Pure Village Dairy to Sweet Shop (-25% Sweets Cost)");
+    }
+  }
+
+  // 3. Fish Pond + Hotel/Restaurant = food cost -20%
+  if (hasPondFish && (hasRestaurant || hasHotel)) {
+    const targetId = keys.includes('b_restaurant') ? 'b_restaurant' : (keys.includes('b_cloud_kitchen') ? 'b_cloud_kitchen' : (keys.includes('b_hotel') ? 'b_hotel' : 'b_hotel_chain'));
+    const b = BUSINESSES.find(x => x.id === targetId);
+    if (b) {
+      const lv = playerState.ownedBusinessesV2[targetId]?.level || 1;
+      const originalCost = b.dailyExpense * lv;
+      savings += originalCost * 0.20;
+      list.push("Freshwater Fishery to Eateries (-20% Food Cost)");
+    }
+  }
+
+  // 4. Poultry + Restaurant = material cost -20%
+  if (hasPoultry && hasRestaurant) {
+    const bId = keys.includes('b_restaurant') ? 'b_restaurant' : 'b_cloud_kitchen';
+    const b = BUSINESSES.find(x => x.id === bId);
+    if (b) {
+      const lv = playerState.ownedBusinessesV2[bId]?.level || 1;
+      const originalCost = b.dailyExpense * lv;
+      savings += originalCost * 0.20;
+      list.push("Local Poultry Linkage (-20% Broiler Cost)");
+    }
+  }
+
+  // 5. Rice Mill + Kirana Shop = profit +15%
+  if (hasMill && hasKirana) {
+    const b = BUSINESSES.find(x => x.id === 'b_kirana');
+    if (b) {
+      const lv = playerState.ownedBusinessesV2['b_kirana']?.level || 1;
+      const baseIncome = (b.dailyIncomeMin + b.dailyIncomeMax) / 2;
+      const scale = Math.pow(b.incomeMult, lv - 1);
+      savings += baseIncome * scale * 0.15;
+      list.push("Milled Staples to Grocery Store (+15% Profit Margin)");
+    }
+  }
+
+  // 6. Own Petrol Pump + Transport = fuel cost -25%
+  if (hasPump && hasTransport) {
+    const bId = keys.includes('b_transport') ? 'b_transport' : 'b_logistics_company';
+    const b = BUSINESSES.find(x => x.id === bId);
+    if (b) {
+      const lv = playerState.ownedBusinessesV2[bId]?.level || 1;
+      const originalCost = b.dailyExpense * lv;
+      savings += originalCost * 0.25;
+      list.push("In-House Fuel Pump to Fleet (-25% Fuel Cost)");
+    }
+  }
+
+  // 7. Own Hardware Shop + Construction = construction cost -15%
+  if (hasHardware && hasConstruction) {
+    const bId = keys.includes('b_construction') ? 'b_construction' : 'b_construction_empire';
+    const b = BUSINESSES.find(x => x.id === bId);
+    if (b) {
+      const lv = playerState.ownedBusinessesV2[bId]?.level || 1;
+      const originalCost = b.dailyExpense * lv;
+      savings += originalCost * 0.15;
+      list.push("Direct Iron & Cement Supplies (-15% Project Cost)");
+    }
+  }
+
+  // 8. Own Warehouse + Logistics = storage cost -20%
+  if (hasWarehouse && hasLogistics) {
+    const bId = keys.includes('b_logistics_company') ? 'b_logistics_company' : 'b_logistics';
+    const b = BUSINESSES.find(x => x.id === bId);
+    if (b) {
+      const lv = playerState.ownedBusinessesV2[bId]?.level || 1;
+      const originalCost = b.dailyExpense * lv;
+      savings += originalCost * 0.20;
+      list.push("Direct Warehouse Staging Logistics (-20% Storage Cost)");
+    }
+  }
+
+  // 9. Own Software Company + Online Ordering = restaurant income +15%
+  if (hasSoftware && hasOnlineOrdering && hasRestaurant) {
+    const bId = keys.includes('b_restaurant') ? 'b_restaurant' : 'b_cloud_kitchen';
+    const b = BUSINESSES.find(x => x.id === bId);
+    if (b) {
+      const lv = playerState.ownedBusinessesV2[bId]?.level || 1;
+      const baseIncome = (b.dailyIncomeMin + b.dailyIncomeMax) / 2;
+      const scale = Math.pow(b.incomeMult, lv - 1);
+      savings += baseIncome * scale * 0.15;
+      list.push("Proprietary Delivery Tech App (+15% Restaurant Sales)");
+    }
+  }
+
+  return { totalSavings: Math.floor(savings), activeSavingsList: list };
 };
 
 export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -146,9 +337,36 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!parsed.activeOpportunities) parsed.activeOpportunities = [];
         if (!parsed.leasedProperties) parsed.leasedProperties = [];
         if (!parsed.activeLandUpgrades) parsed.activeLandUpgrades = [];
+        if (!parsed.workers) parsed.workers = [];
+        if (!parsed.selectedLanguage) parsed.selectedLanguage = 'en';
+        
+        // Sync language with i18n instance
+        i18n.changeLanguage(parsed.selectedLanguage);
         if (!parsed.ownedLifestyle) parsed.ownedLifestyle = [];
         if (!parsed.ownedBusinessTools) parsed.ownedBusinessTools = [];
         if (!parsed.ownedInvestments) parsed.ownedInvestments = [];
+
+        // Backfill Tycoon Assets Arrays
+        if (!parsed.ownedTrucks) parsed.ownedTrucks = [];
+        if (!parsed.ownedFarming) parsed.ownedFarming = [];
+        if (!parsed.ownedAircraft) parsed.ownedAircraft = [];
+        if (!parsed.ownedBoats) parsed.ownedBoats = [];
+        if (!parsed.ownedIslands) parsed.ownedIslands = [];
+        if (!parsed.ownedSecurity) parsed.ownedSecurity = [];
+
+        // Backfill Home Upgrades System and Migrate Legacy Houses
+        if (!parsed.ownedHomeUpgrades) parsed.ownedHomeUpgrades = [];
+        if (!parsed.currentHomeId) {
+          if (parsed.ownedHouses && parsed.ownedHouses.length > 0) {
+            if (parsed.ownedHouses.includes('a_villa')) parsed.currentHomeId = 'h_villa';
+            else if (parsed.ownedHouses.includes('a_farmhouse')) parsed.currentHomeId = 'h_farmhouse';
+            else if (parsed.ownedHouses.includes('a_concrete')) parsed.currentHomeId = 'h_concrete';
+            else if (parsed.ownedHouses.includes('a_small')) parsed.currentHomeId = 'h_brick';
+            else parsed.currentHomeId = 'h_mud';
+          } else {
+            parsed.currentHomeId = 'h_mud';
+          }
+        }
 
         // Migrate Old ownedBusinesses -> ownedBusinessesV2
         if (!parsed.ownedBusinessesV2) {
@@ -315,13 +533,55 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const getBonus = (type: 'work_reward' | 'business_income' | 'reputation' | 'expense_reduction' | 'land_growth' | 'loan_interest_reduction') => {
     let bonus = 0;
-    const allAssetIds = [...state.ownedVehicles, ...state.ownedHouses, ...state.ownedLifestyle, ...state.ownedBusinessTools, ...state.ownedInvestments];
+    const allAssetIds = [
+      ...state.ownedVehicles, 
+      ...state.ownedHouses, 
+      ...state.ownedLifestyle, 
+      ...state.ownedBusinessTools, 
+      ...state.ownedInvestments,
+      ...state.ownedTrucks,
+      ...state.ownedFarming,
+      ...state.ownedAircraft,
+      ...state.ownedBoats,
+      ...state.ownedIslands,
+      ...state.ownedSecurity
+    ];
     
     // Sum asset bonuses
     allAssetIds.forEach(id => {
       const a = ASSETS.find(x => x.id === id);
       if (a && a.bonusType === type) {
         bonus += a.bonusValue;
+      }
+    });
+
+    // Active home level bonuses
+    const activeHome = HOME_LEVELS.find(h => h.id === state.currentHomeId);
+    if (activeHome && activeHome.bonuses) {
+      if (type === 'reputation' && activeHome.bonuses.reputation) {
+        bonus += activeHome.bonuses.reputation;
+      }
+      if (type === 'business_income' && activeHome.bonuses.business_income) {
+        bonus += activeHome.bonuses.business_income;
+      }
+    }
+
+    // Interior upgrades bonuses
+    state.ownedHomeUpgrades.forEach(upId => {
+      const up = HOME_INTERIORS.find(x => x.id === upId);
+      if (up && up.bonuses) {
+        if (type === 'reputation' && up.bonuses.reputation) {
+          bonus += up.bonuses.reputation;
+        }
+        if (type === 'business_income' && up.bonuses.business_income) {
+          bonus += up.bonuses.business_income;
+        }
+        if (type === 'business_income' && up.bonuses.vehicle_income && state.ownedVehicles.length > 0) {
+          bonus += up.bonuses.vehicle_income;
+        }
+        if (type === 'business_income' && up.bonuses.farming_income && (state.ownedFarming.length > 0 || state.ownedLands.some(l => l.landId === 'l_farm'))) {
+          bonus += up.bonuses.farming_income;
+        }
       }
     });
 
@@ -752,12 +1012,24 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       let lifestyle = [...prev.ownedLifestyle];
       let tools = [...prev.ownedBusinessTools];
       let investments = [...prev.ownedInvestments];
+      let trucks = [...prev.ownedTrucks || []];
+      let farming = [...prev.ownedFarming || []];
+      let aircraft = [...prev.ownedAircraft || []];
+      let boats = [...prev.ownedBoats || []];
+      let islands = [...prev.ownedIslands || []];
+      let security = [...prev.ownedSecurity || []];
 
       if (asset.category === 'vehicle') vehicles.push(asset.id);
       else if (asset.category === 'house') houses.push(asset.id);
       else if (asset.category === 'lifestyle') lifestyle.push(asset.id);
       else if (asset.category === 'business_tool') tools.push(asset.id);
       else if (asset.category === 'investment') investments.push(asset.id);
+      else if (asset.category === 'truck') trucks.push(asset.id);
+      else if (asset.category === 'farming') farming.push(asset.id);
+      else if (asset.category === 'aircraft') aircraft.push(asset.id);
+      else if (asset.category === 'boat') boats.push(asset.id);
+      else if (asset.category === 'island') islands.push(asset.id);
+      else if (asset.category === 'security') security.push(asset.id);
 
       return {
         ...prev,
@@ -768,6 +1040,66 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ownedLifestyle: lifestyle,
         ownedBusinessTools: tools,
         ownedInvestments: investments,
+        ownedTrucks: trucks,
+        ownedFarming: farming,
+        ownedAircraft: aircraft,
+        ownedBoats: boats,
+        ownedIslands: islands,
+        ownedSecurity: security,
+        logs: [logMsg, ...prev.logs]
+      };
+    });
+  };
+
+  const buyHomeLevel = (homeId: string) => {
+    const home = HOME_LEVELS.find(h => h.id === homeId);
+    if (!home) return;
+    if (state.cash < home.cost) return;
+
+    const nw = getNetWorth();
+    if (nw < home.requiredNetWorth) return;
+    if (state.reputation < home.requiredReputation) return;
+
+    const currentHome = HOME_LEVELS.find(h => h.id === state.currentHomeId);
+    if (currentHome && home.level <= currentHome.level) return;
+
+    setState(prev => {
+      let rep = prev.reputation;
+      if (home.bonuses && home.bonuses.reputation) {
+        rep += home.bonuses.reputation;
+      }
+      const nextCash = prev.cash - home.cost;
+      const logMsg = `Home Upgraded: Moved into a brand new "${home.name}"! ${home.description}`;
+
+      return {
+        ...prev,
+        cash: nextCash,
+        reputation: rep + 40,
+        currentHomeId: home.id,
+        logs: [logMsg, ...prev.logs]
+      };
+    });
+  };
+
+  const buyHomeInteriorUpgrade = (upgradeId: string) => {
+    const up = HOME_INTERIORS.find(x => x.id === upgradeId);
+    if (!up) return;
+    if (state.cash < up.cost) return;
+    if (state.ownedHomeUpgrades.includes(upgradeId)) return;
+
+    setState(prev => {
+      let rep = prev.reputation;
+      if (up.bonuses && up.bonuses.reputation) {
+        rep += up.bonuses.reputation;
+      }
+      const nextCash = prev.cash - up.cost;
+      const logMsg = `Interior Installed: Added "${up.name}" to your home! ${up.description}`;
+
+      return {
+        ...prev,
+        cash: nextCash,
+        reputation: rep + 15,
+        ownedHomeUpgrades: [...prev.ownedHomeUpgrades, upgradeId],
         logs: [logMsg, ...prev.logs]
       };
     });
@@ -928,6 +1260,36 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     });
 
+    // Home level rent yields
+    const activeHome = HOME_LEVELS.find(h => h.id === state.currentHomeId);
+    if (activeHome && activeHome.bonuses && activeHome.bonuses.rent_income) {
+      income += activeHome.bonuses.rent_income;
+    }
+
+    // Tycoon Assets / Progressive vehicles passive yields
+    const tycoonLists = [
+      ...state.ownedVehicles,
+      ...state.ownedTrucks,
+      ...state.ownedFarming,
+      ...state.ownedAircraft,
+      ...state.ownedBoats,
+      ...state.ownedIslands,
+      ...state.ownedSecurity
+    ];
+    tycoonLists.forEach(id => {
+      const a = ASSETS.find(x => x.id === id);
+      if (a) {
+        const incomeTypes = [
+          'transport_income', 'shop_delivery_income', 'delivery_income', 'car_rental_income', 
+          'logistics_income', 'fish_income', 'tourism_income', 'hotel_income', 
+          'hotel_chain_income', 'resort_business_unlock', 'empire_status', 'security_business_unlock'
+        ];
+        if (incomeTypes.includes(a.bonusType)) {
+          income += a.bonusValue;
+        }
+      }
+    });
+
     // Upgraded land passives
     state.ownedLands.forEach(l => {
       if (l.upgrades) {
@@ -942,10 +1304,27 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const bMod = getBonus('business_income');
     const synergies = getSynergies();
     const hasMillKirana = synergies.find(s => s.name === 'Integrated Food Supply')?.active || false;
+    
+    // Check Software + Online Ordering synergy for restaurant/cloud-kitchen (+15% income)
+    const hasSoftware = Object.keys(state.ownedBusinessesV2).includes('b_software');
+    const hasOnlineOrdering = state.ownedHomeUpgrades.includes('hi_computer') || state.ownedHomeUpgrades.includes('hi_home_office') || state.ownedBusinessTools.includes('bt_website') || state.ownedBusinessTools.includes('bt_online_ordering');
+    const hasRestaurantSoftwareSynergy = hasSoftware && hasOnlineOrdering;
 
     Object.keys(state.ownedBusinessesV2).forEach(bId => {
       const b = BUSINESSES.find(x => x.id === bId);
       if (b) {
+        // Software Developer requirement check:
+        const isSoftwareBiz = bId === 'b_software' || b.name.includes('Software') || b.description.includes('IT product');
+        const assignedWorkers = (state.workers || []).filter(w => w.assignedBusinessId === bId);
+        
+        if (isSoftwareBiz) {
+          const hasDev = assignedWorkers.some(w => w.role === 'Software Developer');
+          if (!hasDev) {
+            // Software business cannot generate income without a Software Developer assigned
+            return;
+          }
+        }
+
         const lvObj = state.ownedBusinessesV2[bId];
         const base = (b.dailyIncomeMin + b.dailyIncomeMax) / 2;
         let scale = Math.pow(b.incomeMult, lvObj.level - 1);
@@ -954,7 +1333,24 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           scale *= 1.15; // Synergy boosts revenue by +15%
         }
 
-        income += base * scale * (1 + bMod);
+        if ((bId === 'b_restaurant' || bId === 'b_cloud_kitchen') && hasRestaurantSoftwareSynergy) {
+          scale *= 1.15; // Restaurant Software synergy boosts restaurant by +15%
+        }
+
+        // Apply assigned worker productivity bonuses
+        let workerMultiplier = 1.0;
+        assignedWorkers.forEach(w => {
+          workerMultiplier += w.productivityBonus;
+          
+          if (w.role === 'Driver' && (bId === 'b_transport' || bId === 'b_logistics_company')) {
+            workerMultiplier += 0.10;
+          }
+          if (w.role === 'Marketing Agent') {
+            workerMultiplier += 0.08;
+          }
+        });
+
+        income += base * scale * (1 + bMod) * workerMultiplier;
       }
     });
 
@@ -1003,6 +1399,27 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       exp += l.emiPerDay;
     });
 
+    // Worker salaries
+    const staffSalary = (state.workers || []).reduce((sum, w) => sum + w.salaryPerDay, 0);
+    exp += staffSalary;
+
+    // Tycoon Assets / Progressive vehicles maintenance costs
+    const tycoonLists = [
+      ...state.ownedVehicles,
+      ...state.ownedTrucks,
+      ...state.ownedFarming,
+      ...state.ownedAircraft,
+      ...state.ownedBoats,
+      ...state.ownedIslands,
+      ...state.ownedSecurity
+    ];
+    tycoonLists.forEach(id => {
+      const a = ASSETS.find(x => x.id === id);
+      if (a && a.maintenanceCost) {
+        exp += a.maintenanceCost;
+      }
+    });
+
     return Math.floor(exp);
   };
 
@@ -1016,7 +1433,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       state.ownedHouses,
       state.ownedLifestyle,
       state.ownedBusinessTools,
-      state.ownedInvestments
+      state.ownedInvestments,
+      state.ownedTrucks,
+      state.ownedFarming,
+      state.ownedAircraft,
+      state.ownedBoats,
+      state.ownedIslands,
+      state.ownedSecurity,
+      state.currentHomeId,
+      state.ownedHomeUpgrades
     );
   };
 
@@ -1093,11 +1518,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       });
 
-      if (newCash >= busExp) {
-        newCash -= busExp;
+      const workerSalaryCost = (prev.workers || []).reduce((sum, w) => sum + w.salaryPerDay, 0);
+      const totalDailyOpex = busExp + workerSalaryCost;
+
+      if (newCash >= totalDailyOpex) {
+        newCash -= totalDailyOpex;
       } else {
+        const excess = totalDailyOpex - newCash;
         newCash = 0;
-        newDebt += busExp; // maintenance debt accrual
+        newDebt += excess; // maintenance and staff opex debt accrual
       }
 
       // Crop/Fish Daily Farming harvesting to Inventory!
@@ -1324,6 +1753,61 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       }
 
+      // Worker incidents roll (Theft/Damage/Discrepancy due to low trust)
+      let workerIncidentMsg: string | null = null;
+      let workerIncidentCashLeak = 0;
+      
+      const activeWorkers = prev.workers || [];
+      if (activeWorkers.length > 0) {
+        // Find if we have special roles active anywhere on rolls
+        const hasAccountant = activeWorkers.some(w => w.role === 'Accountant' && w.assignedBusinessId !== null);
+        const hasManager = activeWorkers.some(w => w.role === 'Manager' && w.assignedBusinessId !== null);
+        const hasSecurity = activeWorkers.some(w => w.role === 'Security Guard' && w.assignedBusinessId !== null);
+
+        // Check assigned workers for specific businesses
+        for (const worker of activeWorkers) {
+          if (worker.assignedBusinessId && worker.trustLevel < 70) {
+            const baseChance = (100 - worker.trustLevel) / 300; // lower trust = higher risk
+            if (Math.random() < baseChance) {
+              const bObj = BUSINESSES.find(x => x.id === worker.assignedBusinessId);
+              const bName = bObj?.name || 'Enterprise';
+              
+              const roll = Math.random();
+              if (roll < 0.25 && !hasSecurity) {
+                workerIncidentMsg = `Cash register leakage at ${bName}! A helper with low trust factors slipped ₹1,500 from the collection drawer.`;
+                workerIncidentCashLeak = 1500;
+              } else if (roll < 0.50 && !hasSecurity) {
+                workerIncidentMsg = `Inventory discrepancy at ${bName}! Materials valued at ₹2,500 went missing during stock-take.`;
+                workerIncidentCashLeak = 2500;
+              } else if (roll < 0.75 && !hasAccountant) {
+                workerIncidentMsg = `Tax compliance issue leading to GST dispute at ${bName}. Payoff penalty set at ₹4,000. Recruited Accountant would prevent this.`;
+                workerIncidentCashLeak = 4000;
+              } else if (!hasManager) {
+                workerIncidentMsg = `Workplace accident! Negligent operational flow at ${bName} damaged tools. Repair costs amount to ₹3,000. Recruit a Manager to supervise.`;
+                workerIncidentCashLeak = 3000;
+              }
+              
+              if (workerIncidentMsg) {
+                break; // Trigger at most one incident per day
+              }
+            }
+          }
+        }
+      }
+
+      if (workerIncidentMsg) {
+        if (eventMsg) {
+          eventMsg += ` | ${workerIncidentMsg}`;
+        } else {
+          eventMsg = workerIncidentMsg;
+          eventSeverity = "medium";
+        }
+        newCash = Math.max(0, newCash - workerIncidentCashLeak);
+        if (workerIncidentCashLeak > 0 && newCash === 0) {
+          newDebt += workerIncidentCashLeak;
+        }
+      }
+
       const actualIncome = Math.floor(income * eventMultiplier);
       newCash += (actualIncome - income); 
       
@@ -1343,7 +1827,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         prev.ownedHouses,
         prev.ownedLifestyle,
         prev.ownedBusinessTools,
-        prev.ownedInvestments
+        prev.ownedInvestments,
+        prev.ownedTrucks,
+        prev.ownedFarming,
+        prev.ownedAircraft,
+        prev.ownedBoats,
+        prev.ownedIslands,
+        prev.ownedSecurity,
+        prev.currentHomeId,
+        prev.ownedHomeUpgrades
       );
       const oldRank = getRankForNetWorth(oldNetWorth);
 
@@ -1356,7 +1848,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         prev.ownedHouses,
         prev.ownedLifestyle,
         prev.ownedBusinessTools,
-        prev.ownedInvestments
+        prev.ownedInvestments,
+        prev.ownedTrucks,
+        prev.ownedFarming,
+        prev.ownedAircraft,
+        prev.ownedBoats,
+        prev.ownedIslands,
+        prev.ownedSecurity,
+        prev.currentHomeId,
+        prev.ownedHomeUpgrades
       );
       const newRank = getRankForNetWorth(newNetWorth);
       const rankChanged = oldRank !== newRank;
@@ -1439,11 +1939,129 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setState(INITIAL_STATE);
   };
 
+  const hireWorker = (workerTypeId: string) => {
+    const template = WORKER_TEMPLATES.find(t => t.id === workerTypeId);
+    if (!template) return;
+    if (state.cash < template.hireCost) {
+      addLog(`Not enough cash to hire ${template.role}. Requires ₹${template.hireCost}.`);
+      return;
+    }
+    const newWorker: HiredWorker = {
+      id: generateId(),
+      workerTypeId: template.id,
+      name: getRandomIndianName(),
+      role: template.role,
+      salaryPerDay: template.salaryPerDay,
+      skillLevel: template.skillLevel,
+      trustLevel: template.trustLevel,
+      productivityBonus: template.productivityBonus,
+      suitableBusinessTypes: template.suitableBusinessTypes,
+      assignedBusinessId: null,
+      hireCost: template.hireCost,
+      trainingCost: template.trainingCost,
+      risk: template.risk,
+      icon: template.icon
+    };
+    setState(prev => {
+      const updated = {
+        ...prev,
+        cash: prev.cash - template.hireCost,
+        workers: [...(prev.workers || []), newWorker],
+        logs: [`Recruited ${newWorker.name} as a ${newWorker.role}! Assigned to Bench.`, ...prev.logs]
+      };
+      localStorage.setItem('gaon_se_crorepati_save', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const assignWorker = (workerId: string, businessId: string | null) => {
+    setState(prev => {
+      const updatedWorkers = (prev.workers || []).map(w => {
+        if (w.id === workerId) {
+          return { ...w, assignedBusinessId: businessId };
+        }
+        return w;
+      });
+      const wName = prev.workers.find(w => w.id === workerId)?.name || 'Worker';
+      const bName = businessId ? (BUSINESSES.find(x => x.id === businessId)?.name || 'Business') : 'Bench';
+      const updated = {
+        ...prev,
+        workers: updatedWorkers,
+        logs: [`Assigned ${wName} to ${bName}.`, ...prev.logs]
+      };
+      localStorage.setItem('gaon_se_crorepati_save', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const trainWorker = (workerId: string) => {
+    const worker = state.workers?.find(w => w.id === workerId);
+    if (!worker) return;
+    if (state.cash < worker.trainingCost) {
+      addLog(`Not enough cash to train ${worker.name}. Requires ₹${worker.trainingCost}.`);
+      return;
+    }
+    setState(prev => {
+      const updatedWorkers = (prev.workers || []).map(w => {
+        if (w.id === workerId) {
+          const newSkill = Math.min(5, w.skillLevel + 1);
+          const newTrust = Math.min(100, w.trustLevel + 15);
+          const newRisk = Math.max(0, w.risk - 10);
+          const newBonus = w.productivityBonus + 0.05;
+          return {
+            ...w,
+            skillLevel: newSkill,
+            trustLevel: newTrust,
+            risk: newRisk,
+            productivityBonus: Number(newBonus.toFixed(2))
+          };
+        }
+        return w;
+      });
+      const updated = {
+        ...prev,
+        cash: prev.cash - worker.trainingCost,
+        workers: updatedWorkers,
+        logs: [`Vocational training completed for ${worker.name}! Skill level boosted.`, ...prev.logs]
+      };
+      localStorage.setItem('gaon_se_crorepati_save', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const fireWorker = (workerId: string) => {
+    setState(prev => {
+      const fWorker = prev.workers?.find(w => w.id === workerId);
+      const updatedWorkers = (prev.workers || []).filter(w => w.id !== workerId);
+      const updated = {
+        ...prev,
+        workers: updatedWorkers,
+        logs: [`Discharged ${fWorker?.name || 'Worker'} from workplace rolls.`, ...prev.logs]
+      };
+      localStorage.setItem('gaon_se_crorepati_save', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const changeLanguage = (lang: 'en' | 'hi' | 'bn') => {
+    i18n.changeLanguage(lang);
+    setState(prev => {
+      const updated = {
+        ...prev,
+        selectedLanguage: lang
+      };
+      localStorage.setItem('gaon_se_crorepati_save', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
   return (
     <GameContext.Provider value={{
       state, doWork, buyBusiness, upgradeBusiness, sellBusiness, buyLand, sellLand, takeLoan, repayLoanEarly, repayDebt, buyAsset, nextDay, closeDaySummary, closeOfflineSummary,
       getNetWorth, getRank, getDailyIncome, getDailyExpense, resetGame,
-      startEducation, startLandUpgrade, investOpportunity, sellInventoryItem, sellAllInventory, getSynergies
+      startEducation, startLandUpgrade, investOpportunity, sellInventoryItem, sellAllInventory, getSynergies,
+      buyHomeLevel, buyHomeInteriorUpgrade,
+      hireWorker, assignWorker, trainWorker, fireWorker, changeLanguage
     }}>
       {children}
     </GameContext.Provider>

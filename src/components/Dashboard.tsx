@@ -1,7 +1,7 @@
 import React from 'react';
 import { useGame } from '../GameContext';
-import { formatCurrency } from '../data';
-import { Wallet, Star, Calendar, Battery, ShieldAlert, Award, Grid, ArrowRight, Flame } from 'lucide-react';
+import { formatCurrency, HOME_LEVELS, ASSETS } from '../data';
+import { Wallet, Star, Calendar, Battery, ShieldAlert, Award, Grid, ArrowRight, Flame, Home, Car } from 'lucide-react';
 
 export const Dashboard = () => {
   const { state, getNetWorth, getRank, getDailyIncome, getDailyExpense, nextDay, getSynergies, sellAllInventory } = useGame();
@@ -10,7 +10,21 @@ export const Dashboard = () => {
   const rank = getRank();
   const income = getDailyIncome();
   const expense = getDailyExpense();
-  
+
+  // Home progressions helper
+  const currentHomeIndex = HOME_LEVELS.findIndex(h => h.id === state.currentHomeId);
+  const activeHomeLevel = HOME_LEVELS[currentHomeIndex === -1 ? 0 : currentHomeIndex];
+  const nextHomeLevel = currentHomeIndex < HOME_LEVELS.length - 1 ? HOME_LEVELS[currentHomeIndex + 1] : null;
+
+  // Vehicle progressions helper
+  const ownedVehiclesList = ASSETS.filter(a => a.category === 'vehicle' && state.ownedVehicles.includes(a.id));
+  const bestVehicleOwned = ownedVehiclesList.length > 0 
+    ? [...ownedVehiclesList].sort((a, b) => a.cost - b.cost)[ownedVehiclesList.length - 1] 
+    : null;
+  const nextVehicleUpgrade = ASSETS.filter(a => a.category === 'vehicle')
+    .sort((a, b) => a.cost - b.cost)
+    .find(v => !state.ownedVehicles.includes(v.id) && (!bestVehicleOwned || v.cost > bestVehicleOwned.cost));
+
   // Calculate Age and Life Stage
   const currentAge = 18 + Math.floor((state.day - 1) / 30);
   const getLifeStage = (age: number) => {
@@ -77,6 +91,95 @@ export const Dashboard = () => {
           </div>
         </div>
       </section>
+
+      {/* Residence & Comfort */}
+      <div className="bg-white border border-stone-200 p-4 rounded-2xl shadow-sm space-y-3">
+        <div className="flex justify-between items-center pb-2 border-b border-stone-100">
+          <h3 className="text-[10px] text-stone-500 uppercase font-bold flex items-center gap-1.5"><Home size={12} className="text-[#C2410C]" /> Residence & Comfort</h3>
+          <span className="bg-orange-600/10 text-[#C2410C] font-bold text-[9px] px-2 py-0.5 rounded-full border border-orange-500/10 uppercase">
+            <strong>Home Level:</strong> {activeHomeLevel.level} / 12
+          </span>
+        </div>
+        
+        <div className="flex justify-between items-start gap-4">
+          <div>
+            <h4 className="font-serif font-black text-stone-850 text-base">
+              <span className="text-xs text-stone-400 font-sans font-medium block">Current Home:</span>
+              {activeHomeLevel.name}
+            </h4>
+            <p className="text-stone-500 text-xs italic mt-1 font-serif leading-tight">"{activeHomeLevel.description}"</p>
+          </div>
+          <div className="text-right flex flex-col items-end shrink-0 gap-1.5">
+            <span className="text-[10px] uppercase text-stone-400 font-bold font-sans">Home Bonus:</span>
+            <span className="text-[10px] bg-sky-50 text-sky-700 border border-sky-200 font-bold px-2 py-0.5 rounded-lg">
+              +{activeHomeLevel.bonuses.energy_recovery} Stamina Reset
+            </span>
+            {activeHomeLevel.bonuses.rent_income && activeHomeLevel.bonuses.rent_income > 0 && (
+              <span className="text-[10px] bg-green-50 text-green-700 border border-green-200 font-bold px-2 py-0.5 rounded-lg">
+                +{formatCurrency(activeHomeLevel.bonuses.rent_income)}/day Yield
+              </span>
+            )}
+          </div>
+        </div>
+
+        {nextHomeLevel ? (
+          <div className="bg-stone-50 border border-stone-200 p-2.5 rounded-xl flex justify-between items-center text-[11px] mt-1 font-sans">
+            <div className="text-stone-500">
+              <strong>Next Home Upgrade:</strong> <span className="font-bold text-stone-800">{nextHomeLevel.name}</span>
+            </div>
+            <span className="font-black text-orange-600 font-mono text-xs">{formatCurrency(nextHomeLevel.cost)}</span>
+          </div>
+        ) : (
+          <div className="bg-[#FAFDFB] border border-emerald-100 p-2.5 rounded-xl text-center text-xs font-black text-emerald-800 uppercase mt-1 flex items-center justify-center gap-1">
+            👑 Peak Royal Palace acquired!
+          </div>
+        )}
+      </div>
+
+      {/* Vehicle & Mobility */}
+      <div className="bg-white border border-stone-200 p-4 rounded-2xl shadow-sm space-y-3">
+        <div className="flex justify-between items-center pb-2 border-b border-stone-100">
+          <h3 className="text-[10px] text-stone-500 uppercase font-bold flex items-center gap-1.5"><Car size={12} className="text-[#C2410C]" /> Vehicle & Mobility</h3>
+          <span className="bg-orange-600/10 text-[#C2410C] font-bold text-[9px] px-2 py-0.5 rounded-full border border-orange-500/10 uppercase">
+            {bestVehicleOwned ? 'Mobile' : 'Walking'}
+          </span>
+        </div>
+        
+        <div className="flex justify-between items-start gap-4">
+          <div>
+            <h4 className="font-serif font-black text-stone-850 text-base">
+              {bestVehicleOwned ? bestVehicleOwned.name : "Walking / Old Bicycle"}
+            </h4>
+            <p className="text-stone-500 text-xs italic mt-0.5 leading-tight">
+              {bestVehicleOwned ? bestVehicleOwned.description : "Slow, standard rural transport. Basic village accessibility."}
+            </p>
+          </div>
+          <div className="text-right flex flex-col items-end shrink-0">
+            {bestVehicleOwned ? (
+              <span className="text-[10px] bg-green-50 text-green-700 border border-green-150 font-bold px-2 py-0.5 rounded-lg text-xs leading-none">
+                {bestVehicleOwned.bonusDesc}
+              </span>
+            ) : (
+              <span className="text-[10px] bg-stone-50 text-stone-500 border border-stone-150 font-bold px-2 py-0.5 rounded-lg">
+                No active multiplier
+              </span>
+            )}
+          </div>
+        </div>
+
+        {nextVehicleUpgrade ? (
+          <div className="bg-stone-50 border border-stone-150 p-2.5 rounded-xl flex justify-between items-center text-[11px] mt-1">
+            <div className="text-stone-500">
+              Next Upgrade: <span className="font-bold text-stone-800">{nextVehicleUpgrade.name}</span>
+            </div>
+            <span className="font-black text-orange-600 font-mono text-xs">{formatCurrency(nextVehicleUpgrade.cost)}</span>
+          </div>
+        ) : (
+          <div className="bg-[#FAFDFB] border border-emerald-100 p-2.5 rounded-xl text-center text-xs font-black text-emerald-800 uppercase mt-1 flex items-center justify-center gap-1">
+            👑 Ultimate Wheels acquired!
+          </div>
+        )}
+      </div>
 
       {/* Synergies Active Section */}
       {activeSynergies.length > 0 && (
